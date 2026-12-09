@@ -1,0 +1,133 @@
+{
+  "id": "ecommerce",
+  "name": "E-Commerce Store",
+  "description": "Online storefronts, product catalogues, shopping carts, checkouts, and order management.",
+  "entries": [
+    {
+      "id": "ecom_catalog_size",
+      "dimension": "features",
+      "label": "Product catalogue size & variants",
+      "default_priority": "critical",
+      "applies_when": "Client plans to sell products online",
+      "depends_on": ["ecom_inventory_sync"],
+      "question": "Approximately how many products will you launch with, and do items have variants such as size, colour, or custom options?"
+    },
+    {
+      "id": "ecom_payments",
+      "dimension": "payments",
+      "label": "Payment methods & gateways",
+      "default_priority": "critical",
+      "applies_when": "Client wants customers to pay online",
+      "depends_on": ["ecom_refunds_cancellations", "ecom_tax_shipping"],
+      "question": "Which payment methods and gateways (e.g., cards, UPI, PayPal, Stripe, cash on delivery) must checkout support?"
+    },
+    {
+      "id": "ecom_refunds_cancellations",
+      "dimension": "payments",
+      "label": "Refund & cancellation policy flow",
+      "default_priority": "important",
+      "applies_when": "Online payments are accepted",
+      "depends_on": [],
+      "question": "How should order cancellations, returns, and partial or full refunds be handled?"
+    },
+    {
+      "id": "ecom_tax_shipping",
+      "dimension": "legal",
+      "label": "Tax, GST/VAT & shipping rules",
+      "default_priority": "critical",
+      "applies_when": "Physical or taxable goods are sold",
+      "depends_on": [],
+      "question": "Which regions will you ship to, how should shipping fees be calculated, and do you need automated tax/GST/VAT calculation?"
+    },
+    {
+      "id": "ecom_inventory_sync",
+      "dimension": "features",
+      "label": "Stock tracking & low-stock alerts",
+      "default_priority": "important",
+      "applies_when": "Products have limited stock",
+      "depends_on": [],
+      "question": "Does the store need real-time stock quantity tracking or out-of-stock prevention?"
+    },
+    {
+      "id": "ecom_guest_checkout",
+      "dimension": "users_roles",
+      "label": "Guest checkout vs mandatory accounts",
+      "default_priority": "important",
+      "applies_when": "Customers place orders",
+      "depends_on": ["ecom_auth_security"],
+      "question": "Should shoppers be allowed to check out as guests, or must they create an account first?"
+    },
+    {
+      "id": "ecom_auth_security",
+      "dimension": "security_privacy",
+      "label": "Customer authentication & privacy",
+      "default_priority": "important",
+      "applies_when": "User accounts or order history exist",
+      "depends_on": [],
+      "question": "How should customer accounts authenticate (email/password, OTP, social login), and what privacy/cookie consent rules apply?"
+    },
+    {
+      "id": "ecom_admin_ops",
+      "dimension": "users_roles",
+      "label": "Admin & staff order management",
+      "default_priority": "critical",
+      "applies_when": "Store needs back-office management",
+      "depends_on": [],
+      "question": "Who will manage products, prices, and order statuses, and do staff members need separate permission levels?"
+    },
+    {
+      "id": "ecom_content_assets",
+      "dimension": "content_ownership",
+      "label": "Product photos, descriptions & copy",
+      "default_priority": "important",
+      "applies_when": "Storefront displays product listings",
+      "depends_on": [],
+      "question": "Who will provide final product photography, descriptions, and legal policy pages (terms, privacy, returns)?"
+    },
+    {
+      "id": "ecom_notifications",
+      "dimension": "integrations",
+      "label": "Order confirmation & shipping alerts",
+      "default_priority": "optional",
+      "applies_when": "Orders are placed online",
+      "depends_on": [],
+      "question": "Should customers receive automated order and shipping notifications via email, SMS, or WhatsApp?"
+    },
+    {
+      "id": "ecom_discounts",
+      "dimension": "features",
+      "label": "Coupons, discounts & promotions",
+      "default_priority": "optional",
+      "applies_when": "Store runs promotional sales",
+      "depends_on": [],
+      "question": "Do you need promo codes, bundle discounts, or seasonal sale pricing at launch?"
+    },
+    {
+      "id": "ecom_budget",
+      "dimension": "budget",
+      "label": "Project budget range",
+      "default_priority": "critical",
+      "applies_when": "Any custom or configured e-commerce build",
+      "depends_on": [],
+      "question": "What budget range has been allocated for building and launching this store?"
+    },
+    {
+      "id": "ecom_timeline",
+      "dimension": "timeline",
+      "label": "Target launch date & milestones",
+      "default_priority": "critical",
+      "applies_when": "Any store launch",
+      "depends_on": [],
+      "question": "What is your target launch date, and is it tied to a fixed event or seasonal campaign?"
+    },
+    {
+      "id": "ecom_hosting",
+      "dimension": "hosting_domain",
+      "label": "Domain, hosting & platform preference",
+      "default_priority": "important",
+      "applies_when": "Store is deployed online",
+      "depends_on": [],
+      "question": "Do you already own a domain and hosting account, or do you have a preference between a hosted platform (e.g., Shopify) and a custom build?"
+    }
+  ]
+}

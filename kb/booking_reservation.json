@@ -1,0 +1,115 @@
+{
+  "id": "booking_reservation",
+  "name": "Booking & Reservation",
+  "description": "Appointment scheduling, class/event bookings, table or room reservations, and calendar management.",
+  "entries": [
+    {
+      "id": "book_slot_model",
+      "dimension": "features",
+      "label": "Booking unit & duration rules",
+      "default_priority": "critical",
+      "applies_when": "Users reserve time slots, rooms, or classes",
+      "depends_on": ["book_availability_rules", "book_cancellations"],
+      "question": "What is being booked (appointments, classes, rooms, tables), what are the slot durations, and can multiple guests book the same slot?"
+    },
+    {
+      "id": "book_availability_rules",
+      "dimension": "features",
+      "label": "Working hours, buffers & blackouts",
+      "default_priority": "important",
+      "applies_when": "Scheduling depends on staff or resource availability",
+      "depends_on": [],
+      "question": "How are working hours, holidays, buffer times between bookings, and maximum advance booking windows configured?"
+    },
+    {
+      "id": "book_cancellations",
+      "dimension": "features",
+      "label": "Rescheduling & cancellation window",
+      "default_priority": "critical",
+      "applies_when": "Clients can book slots",
+      "depends_on": [],
+      "question": "Can customers reschedule or cancel bookings themselves, and is there a cutoff window or cancellation fee?"
+    },
+    {
+      "id": "book_payments",
+      "dimension": "payments",
+      "label": "Upfront payment, deposit, or pay-on-arrival",
+      "default_priority": "critical",
+      "applies_when": "Bookings involve paid services",
+      "depends_on": ["book_cancellations"],
+      "question": "Do customers pay in full online when booking, pay a deposit, or pay in person on arrival?"
+    },
+    {
+      "id": "book_roles",
+      "dimension": "users_roles",
+      "label": "Customer, staff/provider & admin roles",
+      "default_priority": "critical",
+      "applies_when": "Multiple staff or providers manage bookings",
+      "depends_on": [],
+      "question": "Which user roles are needed (e.g., customers, individual staff/instructors managing their own schedules, and front-desk admins)?"
+    },
+    {
+      "id": "book_reminders",
+      "dimension": "integrations",
+      "label": "Booking confirmations & reminders",
+      "default_priority": "important",
+      "applies_when": "Reducing no-shows matters",
+      "depends_on": [],
+      "question": "How should booking confirmations and reminders be sent (email, SMS, WhatsApp, or calendar invites)?"
+    },
+    {
+      "id": "book_calendar_sync",
+      "dimension": "integrations",
+      "label": "External calendar sync",
+      "default_priority": "optional",
+      "applies_when": "Staff already use Google or Outlook calendars",
+      "depends_on": [],
+      "question": "Does the system need two-way sync with existing Google Calendar or Outlook schedules?"
+    },
+    {
+      "id": "book_timezones",
+      "dimension": "tech_constraints",
+      "label": "Multi-timezone or single-location handling",
+      "default_priority": "important",
+      "applies_when": "Online or multi-city bookings are possible",
+      "depends_on": [],
+      "question": "Are all bookings in one local timezone, or must the interface convert slots for users in different timezones?"
+    },
+    {
+      "id": "book_devices",
+      "dimension": "platform_devices",
+      "label": "Web vs mobile booking experience",
+      "default_priority": "important",
+      "applies_when": "Customers book on phones or desktop",
+      "depends_on": [],
+      "question": "Is a mobile-responsive website sufficient, or do you also require native iOS/Android apps?"
+    },
+    {
+      "id": "book_privacy",
+      "dimension": "security_privacy",
+      "label": "Customer personal data & consent",
+      "default_priority": "important",
+      "applies_when": "Customer contact or health/personal details are stored",
+      "depends_on": [],
+      "question": "What personal details are collected at booking time, and are there industry privacy requirements (e.g., clinic/GDPR consent)?"
+    },
+    {
+      "id": "book_budget",
+      "dimension": "budget",
+      "label": "Budget range",
+      "default_priority": "critical",
+      "applies_when": "Every booking project",
+      "depends_on": [],
+      "question": "What is your expected budget range for design, development, and launch?"
+    },
+    {
+      "id": "book_timeline",
+      "dimension": "timeline",
+      "label": "Launch deadline",
+      "default_priority": "critical",
+      "applies_when": "Every booking project",
+      "depends_on": [],
+      "question": "When do you need the booking system live, and are there key interim milestones?"
+    }
+  ]
+}

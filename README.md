@@ -1,0 +1,159 @@
+# BriefReady
+
+BriefReady turns a pasted client project request (email, chat message, or discovery notes) into an evidence-backed, editable draft project brief, deliverables checklist, and prioritized client question list—while ensuring assumptions are never presented as facts.
+
+---
+
+## Architecture
+
+- **Frontend (`frontend/`)**: React 18 + Vite + TypeScript + Tailwind CSS split-pane workspace:
+  - **Left (sticky)**: Immutable original request with verified character-offset highlights (`Confirmed`, `Unclear`, `Conflicting`), overlap handling, and `N/M quotes verified` indicator.
+  - **Right**: Category & confidence header + override selector, deterministic readiness signal, pinned Conflict Spotlight, and 4 tabs (`Audit`, `Brief`, `Checklist`, `Questions`).
+- **Backend (`backend/`)**: FastAPI + Pydantic v2 + SQLAlchemy (SQLite default, PostgreSQL-swappable via `DATABASE_URL`).
+- **Knowledge Base (`kb/`)**: Six validated category JSON catalogs (`ecommerce`, `booking_reservation`, `education_learning`, `inventory_management`, `business_portfolio_website`, `general`), 12–14 entries each.
+- **8-Step Pipeline (`backend/app/pipeline/orchestrator.py`)**:
+  1. Validate input (`1..5000` chars) and store `original_text` unchanged.
+  2. Classify category, project type, objective, target users, and confidence (falls back to `general` below `LOW_CONFIDENCE_THRESHOLD`).
+  3. Load category KB candidates.
+  4. Extract & analyze across 20 dimensions (grouped into 6 UI areas), flagging vague terms and contradictions with prompt-injection isolation (`<CLIENT_REQUEST_DATA>`).
+  5. Compare each KB candidate (`addressed` / `partly_addressed` / `not_addressed`).
+  6. Verify every quote in Python (`quote_verifier.py`) as an exact substring after whitespace normalization and compute `(start, end)` offsets; failed quotes downgrade to `unclear` or drop with explicit user warnings.
+  7. Assign deterministic priorities (`priority_engine.py`) and KB-only `depends_on` hints (`dependency_engine.py`); separate unmentioned baseline items into `Recommended – awaiting client approval`.
+  8. Generate plain-English questions, confirmed-only deliverables checklist, and 12-section Brief where unresolved fields read `"To be confirmed"`.
+
+### Execution Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    actor Dev as Developer / User
+    participant UI as React Split-Pane UI
+    participant API as FastAPI Backend
+    participant DB as SQLite / Postgres
+    participant Pipe as 8-Step Pipeline
+    participant LLM as Gemini / Mock Adapter
+    participant Core as Verifier & Rule Engine
+
+    Dev->>UI: Paste client request (or edit inline in report)
+    UI->>API: POST /api/analyses?background=true
+    API->>DB: Store original_text unchanged (Step 1)
+    API-->>UI: 201 Created (analysis_id)
+
+    loop Poll real stage progress
+        UI->>API: GET /api/analyses/{id}/progress
+        API-->>UI: step 1..8 & stage name
+    end
+
+    Pipe->>LLM: Step 2 Classify (category, confidence)
+    LLM-->>Pipe: Validated JSON (fallback to general if low confidence)
+    Pipe->>Core: Step 3 Load /kb/{category}.json
+    Pipe->>LLM: Step 4 Extract ~20 dimensions + vague/conflicts
+    Pipe->>LLM: Step 5 Compare KB candidates
+    Pipe->>Core: Step 6 Verify exact quotes & compute offsets
+    Pipe->>Core: Step 7 Priority + depends_on hints + Recommended
+    Pipe->>Core: Step 8 Build Brief (TBC), Checklist, Questions
+    Pipe->>DB: Save verified analysis
+
+    UI->>API: GET /api/analyses/{id}
+    API-->>UI: Render Audit (grouped) + Brief + Checklist + Questions
+
+    Dev->>UI: Edit / Resolve / Defer / Override Category
+    UI->>API: PATCH /api/analyses/{id}
+    API->>Core: Recompute (or re-run Steps 5-8 on override)
+    API-->>UI: Updated Brief & Provenance
+```
+
+### API Endpoints
+- `POST /api/analyses` (supports `?background=true` for real step-by-step progress polling)
+- `GET /api/analyses/{id}`
+- `GET /api/analyses/{id}/progress` (JSON polling or `?stream=true` SSE)
+- `PATCH /api/analyses/{id}` (finding edits, resolve/defer, brief/checklist/question edits, category override re-running steps 5–8 only)
+- `DELETE /api/analyses/{id}`
+- `GET /api/categories`
+- `GET /api/health`
+
+---
+
+## Local Setup
+
+### 1. Environment Variables
+Copy `.env.example` to `.env` in the repository root:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `DATABASE_URL` | SQLAlchemy DB URL (`sqlite:///...` or `postgresql+psycopg2://...`) | `sqlite:///./briefready.db` |
+| `LLM_PROVIDER` | Server-side LLM adapter (`gemini` or `mock`) | `gemini` |
+| `LLM_API_KEY` | Provider API key (never exposed to browser) | `""` |
+| `LLM_MODEL` | Model name for `gemini` provider (`gemini-3.5-flash-lite` or `gemini-3.8-flash`) | `gemini-3.5-flash-lite` |
+| `LLM_TEMPERATURE` | Clamped to `<= 0.2` | `0.1` |
+| `LLM_TIMEOUT_SECONDS` | Per-call timeout in seconds | `45` |
+| `MAX_INPUT_CHARS` | Maximum client request character length | `5000` |
+| `LOW_CONFIDENCE_THRESHOLD` | Confidence below this falls back to `general` | `0.6` |
+| `CORS_ORIGINS` | Allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173` |
+
+Frontend optional env (`frontend/.env.example`):
+- `VITE_API_BASE_URL` — leave empty in local dev (Vite proxies `/api` to `http://127.0.0.1:8000`); set to your Render backend URL in production.
+
+### 2. Run Backend
+```bash
+cd backend
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+*(For offline/no-key local runs, set `LLM_PROVIDER=mock` in `.env`.)*
+
+### 3. Run Frontend
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## Testing
+
+```bash
+# Backend unit, schema, verifier, rule-engine, and 8-sample regression tests
+cd backend
+python -m pytest
+
+# Frontend utility & formatter tests + TypeScript/Vite build
+cd frontend
+npm test
+npm run build
+```
+
+---
+
+## Deployment (Vercel + Render)
+
+1. **Backend on Render** (using `render.yaml`):
+   - Connect repo, select `render.yaml` Blueprint (or Web Service with root `.`, build `pip install -r backend/requirements.txt`, start `uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT`).
+   - Set environment variables: `LLM_PROVIDER=gemini`, `LLM_API_KEY=<secret>`, `CORS_ORIGINS=https://<your-vercel-domain>.vercel.app`, and `DATABASE_URL` (Render Postgres URL or persistent disk SQLite).
+2. **Frontend on Vercel**:
+   - Set Root Directory to `frontend`.
+   - Framework Preset: `Vite`, Build Command: `npm run build`, Output Directory: `dist`.
+   - Set `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`.
+   - `frontend/vercel.json` handles SPA rewrites.
+
+---
+
+## APIs, Models, Libraries & AI Assistance Disclosure
+
+- **Backend Libraries:** FastAPI, Pydantic v2, SQLAlchemy, Uvicorn, python-dotenv, httpx, google-genai, pytest.
+- **Frontend Libraries:** React 18, Vite, TypeScript, Tailwind CSS, Lucide React, Vitest.
+- **LLM Models:** `gemini-3.5-flash-lite` (or `gemini-3.8-flash`) via Google Gemini API (`google-genai` SDK) for structured JSON classification, extraction, KB comparison, and question phrasing; `MockLLMProvider` for deterministic offline testing.
+- **AI Tooling Disclosure:** Architecture scaffolding, boilerplate, test generation, and UI/backend implementation were assisted by AI coding tools during the official build window, with all evidence rules, schema constraints, and regression tests verified locally.
+
+---
+
+## Known Limitations & Roadmap
+
+- **Current Limitations:**
+  - Single-request workspace (no multi-turn email thread ingestion or external integrations by design).
+  - Quote matching requires exact substring match after whitespace normalization; paraphrased LLM quotes are intentionally rejected/downgraded.
+  - Default SQLite database is single-node; use PostgreSQL (`DATABASE_URL`) for multi-worker production hosting.
+- **Roadmap:**
+  - Multi-revision comparison (diffing v1 client email vs. v2 follow-up reply).
+  - Shareable read-only client sign-off view.
+  - Additional domain KB packs (SaaS MVP, mobile apps, internal admin tools).

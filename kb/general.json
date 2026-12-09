@@ -1,0 +1,115 @@
+{
+  "id": "general",
+  "name": "General Software Project",
+  "description": "Fallback baseline covering core discovery dimensions when a request does not strongly fit a narrow vertical.",
+  "entries": [
+    {
+      "id": "gen_objective",
+      "dimension": "business_goal",
+      "label": "Core problem & success metric",
+      "default_priority": "critical",
+      "applies_when": "Any software project",
+      "depends_on": [],
+      "question": "What core problem should this software solve first, and how will you measure a successful launch?"
+    },
+    {
+      "id": "gen_users_roles",
+      "dimension": "users_roles",
+      "label": "Target users & permission roles",
+      "default_priority": "critical",
+      "applies_when": "System has users or admins",
+      "depends_on": ["gen_auth"],
+      "question": "Who are the distinct user types/roles, and what actions should each role be able to perform?"
+    },
+    {
+      "id": "gen_mvp_features",
+      "dimension": "features",
+      "label": "Must-have v1 features vs later phases",
+      "default_priority": "critical",
+      "applies_when": "Scope is broad or open-ended",
+      "depends_on": [],
+      "question": "Which features are strictly required for version 1, and which can wait for a later phase?"
+    },
+    {
+      "id": "gen_pages_screens",
+      "dimension": "pages_screens",
+      "label": "Key screens or pages",
+      "default_priority": "important",
+      "applies_when": "Product has a user interface",
+      "depends_on": [],
+      "question": "Which main screens, views, or pages do you expect in the initial release?"
+    },
+    {
+      "id": "gen_platform",
+      "dimension": "platform_devices",
+      "label": "Target platforms & devices",
+      "default_priority": "critical",
+      "applies_when": "Platform is unspecified",
+      "depends_on": [],
+      "question": "Should this be a responsive web app, desktop app, or native mobile app (iOS/Android)?"
+    },
+    {
+      "id": "gen_auth",
+      "dimension": "security_privacy",
+      "label": "Authentication & data privacy",
+      "default_priority": "important",
+      "applies_when": "Users sign in or store private data",
+      "depends_on": [],
+      "question": "Do users need login accounts, and are there specific security, encryption, or privacy compliance requirements?"
+    },
+    {
+      "id": "gen_content_ownership",
+      "dimension": "content_ownership",
+      "label": "Content, branding & test data ownership",
+      "default_priority": "important",
+      "applies_when": "Copy, branding, or seed data is needed",
+      "depends_on": [],
+      "question": "Who is responsible for providing final text copy, branding assets, and initial data?"
+    },
+    {
+      "id": "gen_tech_constraints",
+      "dimension": "tech_constraints",
+      "label": "Required tech stack or existing systems",
+      "default_priority": "important",
+      "applies_when": "Client may have existing infrastructure",
+      "depends_on": [],
+      "question": "Do you have mandatory technology stack preferences or existing systems this must work with?"
+    },
+    {
+      "id": "gen_budget",
+      "dimension": "budget",
+      "label": "Approved budget range",
+      "default_priority": "critical",
+      "applies_when": "Every project",
+      "depends_on": [],
+      "question": "What budget range is available for this project?"
+    },
+    {
+      "id": "gen_timeline",
+      "dimension": "timeline",
+      "label": "Target deadline & milestones",
+      "default_priority": "critical",
+      "applies_when": "Every project",
+      "depends_on": [],
+      "question": "What is your target launch date, and are there any fixed external deadlines?"
+    },
+    {
+      "id": "gen_done",
+      "dimension": "definition_of_done",
+      "label": "Acceptance & launch criteria",
+      "default_priority": "important",
+      "applies_when": "Every project",
+      "depends_on": [],
+      "question": "What criteria must be met for you to sign off on the finished delivery?"
+    },
+    {
+      "id": "gen_responsibilities",
+      "dimension": "responsibilities",
+      "label": "Client vs developer responsibilities",
+      "default_priority": "important",
+      "applies_when": "Accounts, hosting, or approvals are involved",
+      "depends_on": [],
+      "question": "Who will own domain/hosting setup, third-party API accounts, and review sign-offs?"
+    }
+  ]
+}

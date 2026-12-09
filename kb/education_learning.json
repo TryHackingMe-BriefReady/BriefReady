@@ -1,0 +1,115 @@
+{
+  "id": "education_learning",
+  "name": "Education & Learning",
+  "description": "Online courses, coaching portals, student cohorts, quizzes, assignments, and certificates.",
+  "entries": [
+    {
+      "id": "edu_content_format",
+      "dimension": "features",
+      "label": "Course content formats",
+      "default_priority": "critical",
+      "applies_when": "Platform delivers learning materials",
+      "depends_on": ["edu_video_hosting"],
+      "question": "What learning formats will courses include (recorded video, live sessions, PDFs, text lessons, quizzes, or graded assignments)?"
+    },
+    {
+      "id": "edu_video_hosting",
+      "dimension": "hosting_domain",
+      "label": "Video storage & streaming protection",
+      "default_priority": "important",
+      "applies_when": "Courses include video lessons",
+      "depends_on": [],
+      "question": "Where will course videos be hosted (e.g., Vimeo, Cloudflare Stream, YouTube unlisted), and do they need download protection?"
+    },
+    {
+      "id": "edu_roles",
+      "dimension": "users_roles",
+      "label": "Student, instructor & admin roles",
+      "default_priority": "critical",
+      "applies_when": "Users learn, teach, or administer courses",
+      "depends_on": [],
+      "question": "Which user roles are required (students, instructors/mentors, teaching assistants, institute admins) and what can each manage?"
+    },
+    {
+      "id": "edu_enrollment_payments",
+      "dimension": "payments",
+      "label": "Enrollment pricing & subscriptions",
+      "default_priority": "critical",
+      "applies_when": "Courses are paid or restricted",
+      "depends_on": [],
+      "question": "How do students enroll — free signup, one-time course purchase, recurring subscription, or manual admin enrollment?"
+    },
+    {
+      "id": "edu_progress_assessments",
+      "dimension": "features",
+      "label": "Progress tracking, quizzes & certificates",
+      "default_priority": "important",
+      "applies_when": "Completion tracking or certification is needed",
+      "depends_on": [],
+      "question": "Do you need lesson completion percentages, automated quiz grading, or downloadable completion certificates?"
+    },
+    {
+      "id": "edu_cohort_live",
+      "dimension": "integrations",
+      "label": "Live classes & discussion tools",
+      "default_priority": "optional",
+      "applies_when": "Students interact live or in cohorts",
+      "depends_on": [],
+      "question": "Do you need Zoom/Google Meet integration for live classes or built-in Q&A/discussion forums?"
+    },
+    {
+      "id": "edu_content_authoring",
+      "dimension": "content_ownership",
+      "label": "Curriculum & material readiness",
+      "default_priority": "important",
+      "applies_when": "Courses must be populated before launch",
+      "depends_on": [],
+      "question": "Who is creating and uploading the initial course curriculum, and will the content be ready before launch?"
+    },
+    {
+      "id": "edu_accessibility",
+      "dimension": "accessibility",
+      "label": "Captions & learning accessibility",
+      "default_priority": "optional",
+      "applies_when": "Wide student audience or institutional standards",
+      "depends_on": [],
+      "question": "Are captions, screen-reader support, or WCAG accessibility compliance required for learners?"
+    },
+    {
+      "id": "edu_privacy_minors",
+      "dimension": "legal",
+      "label": "Student data privacy & age compliance",
+      "default_priority": "important",
+      "applies_when": "Students may include minors or regulated institutions",
+      "depends_on": [],
+      "question": "Will learners include minors (requiring parental consent/COPPA/FERPA considerations) or require institutional data compliance?"
+    },
+    {
+      "id": "edu_devices",
+      "dimension": "platform_devices",
+      "label": "Desktop vs mobile learning",
+      "default_priority": "important",
+      "applies_when": "Learners access lessons across devices",
+      "depends_on": [],
+      "question": "Will students primarily learn on desktop browsers, mobile web, or dedicated mobile apps?"
+    },
+    {
+      "id": "edu_budget",
+      "dimension": "budget",
+      "label": "Budget range",
+      "default_priority": "critical",
+      "applies_when": "Every learning platform project",
+      "depends_on": [],
+      "question": "What is the target budget range for the initial release?"
+    },
+    {
+      "id": "edu_timeline",
+      "dimension": "timeline",
+      "label": "Cohort or academic launch date",
+      "default_priority": "critical",
+      "applies_when": "Every learning platform project",
+      "depends_on": [],
+      "question": "When does your first student batch or course launch start?"
+    }
+  ]
+}

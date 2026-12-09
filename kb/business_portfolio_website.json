@@ -1,0 +1,115 @@
+{
+  "id": "business_portfolio_website",
+  "name": "Business / Portfolio Website",
+  "description": "Company marketing sites, service businesses, agency/freelancer portfolios, and lead-capture landing pages.",
+  "entries": [
+    {
+      "id": "web_pages_list",
+      "dimension": "pages_screens",
+      "label": "Exact list of pages",
+      "default_priority": "critical",
+      "applies_when": "Client asks for a business or portfolio website",
+      "depends_on": ["web_copy_assets"],
+      "question": "Which exact pages do you need at launch (e.g., Home, About, Services, Portfolio/Case Studies, Blog, Contact)?"
+    },
+    {
+      "id": "web_primary_goal",
+      "dimension": "business_goal",
+      "label": "Primary visitor action (CTA)",
+      "default_priority": "critical",
+      "applies_when": "Site represents a business or creator",
+      "depends_on": [],
+      "question": "What is the main action you want visitors to take (submit a contact form, book a call, download a brochure, or view work)?"
+    },
+    {
+      "id": "web_cms_editing",
+      "dimension": "users_roles",
+      "label": "Self-editing CMS vs static pages",
+      "default_priority": "important",
+      "applies_when": "Client may update text, projects, or blog posts later",
+      "depends_on": [],
+      "question": "Do you need an admin/CMS to edit pages, blog posts, or portfolio items yourself after launch, or will updates be rare?"
+    },
+    {
+      "id": "web_copy_assets",
+      "dimension": "content_ownership",
+      "label": "Copywriting, photos & brand assets",
+      "default_priority": "critical",
+      "applies_when": "Pages require text, logo, and imagery",
+      "depends_on": [],
+      "question": "Will you provide the logo, brand guidelines, photography, and written copy, or should copywriting/stock imagery be included?"
+    },
+    {
+      "id": "web_design_refs",
+      "dimension": "ui_ux_style",
+      "label": "Visual style & reference sites",
+      "default_priority": "important",
+      "applies_when": "Client uses subjective terms like 'modern' or 'clean'",
+      "depends_on": [],
+      "question": "Can you share 2–3 reference websites whose look and feel match what you mean for the visual style?"
+    },
+    {
+      "id": "web_lead_forms",
+      "dimension": "features",
+      "label": "Contact forms & spam protection",
+      "default_priority": "important",
+      "applies_when": "Site collects visitor inquiries",
+      "depends_on": [],
+      "question": "What fields should the contact/inquiry form capture, where should submissions be emailed, and do you need spam protection?"
+    },
+    {
+      "id": "web_seo_analytics",
+      "dimension": "performance",
+      "label": "SEO basics & analytics",
+      "default_priority": "optional",
+      "applies_when": "Site targets search discovery or campaign traffic",
+      "depends_on": [],
+      "question": "Do you need basic on-page SEO metadata, sitemap setup, and analytics tracking configured?"
+    },
+    {
+      "id": "web_hosting_domain",
+      "dimension": "hosting_domain",
+      "label": "Domain & hosting ownership",
+      "default_priority": "important",
+      "applies_when": "Website will go live on a custom domain",
+      "depends_on": [],
+      "question": "Do you already own the domain name and hosting, or should we include setup under your own accounts?"
+    },
+    {
+      "id": "web_accessibility",
+      "dimension": "accessibility",
+      "label": "Accessibility & browser/mobile support",
+      "default_priority": "optional",
+      "applies_when": "Public-facing website",
+      "depends_on": [],
+      "question": "Are there specific accessibility standards (e.g., WCAG AA) or legacy browser requirements we must meet?"
+    },
+    {
+      "id": "web_maintenance",
+      "dimension": "maintenance_support",
+      "label": "Post-launch updates & support",
+      "default_priority": "optional",
+      "applies_when": "Site will need ongoing updates",
+      "depends_on": [],
+      "question": "Do you expect ongoing monthly maintenance/content updates after launch, or a one-time handoff?"
+    },
+    {
+      "id": "web_budget",
+      "dimension": "budget",
+      "label": "Budget range",
+      "default_priority": "critical",
+      "applies_when": "Every website project",
+      "depends_on": [],
+      "question": "What budget range are you targeting for this website?"
+    },
+    {
+      "id": "web_timeline",
+      "dimension": "timeline",
+      "label": "Target launch date",
+      "default_priority": "critical",
+      "applies_when": "Every website project",
+      "depends_on": [],
+      "question": "What is your desired launch date or deadline?"
+    }
+  ]
+}

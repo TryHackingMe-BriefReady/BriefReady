@@ -1,0 +1,115 @@
+{
+  "id": "inventory_management",
+  "name": "Inventory Management",
+  "description": "Stock tracking, warehouses, purchase orders, suppliers, barcode/QR scanning, and operational reporting.",
+  "entries": [
+    {
+      "id": "inv_locations",
+      "dimension": "features",
+      "label": "Single vs multi-warehouse locations",
+      "default_priority": "critical",
+      "applies_when": "Stock is stored or transferred",
+      "depends_on": ["inv_stock_movements"],
+      "question": "Are you tracking stock in a single warehouse/store or across multiple locations with inter-warehouse transfers?"
+    },
+    {
+      "id": "inv_stock_movements",
+      "dimension": "features",
+      "label": "Stock-in, stock-out & adjustment workflows",
+      "default_priority": "critical",
+      "applies_when": "Inventory levels change over time",
+      "depends_on": ["inv_audit_trail"],
+      "question": "What stock movements must be recorded (purchases, sales deductions, returns, damaged goods, manual adjustments)?"
+    },
+    {
+      "id": "inv_audit_trail",
+      "dimension": "security_privacy",
+      "label": "Change history & user audit logs",
+      "default_priority": "important",
+      "applies_when": "Multiple staff modify stock counts",
+      "depends_on": [],
+      "question": "Do you need an immutable audit log showing who changed stock quantities and why?"
+    },
+    {
+      "id": "inv_roles",
+      "dimension": "users_roles",
+      "label": "Warehouse staff, managers & viewer permissions",
+      "default_priority": "critical",
+      "applies_when": "Different staff perform different inventory tasks",
+      "depends_on": [],
+      "question": "Which staff roles will use the system (e.g., warehouse operators, store managers, finance viewers) and what actions can each perform?"
+    },
+    {
+      "id": "inv_barcode_hardware",
+      "dimension": "platform_devices",
+      "label": "Barcode/QR scanning & devices",
+      "default_priority": "important",
+      "applies_when": "Physical items are scanned",
+      "depends_on": [],
+      "question": "Will staff scan barcodes/QR codes using phone cameras, USB handheld scanners, or dedicated warehouse terminals?"
+    },
+    {
+      "id": "inv_reorder_alerts",
+      "dimension": "features",
+      "label": "Low-stock thresholds & purchase orders",
+      "default_priority": "important",
+      "applies_when": "Reordering stock is part of operations",
+      "depends_on": [],
+      "question": "Do you need automated low-stock alerts and supplier purchase order generation?"
+    },
+    {
+      "id": "inv_data_migration",
+      "dimension": "content_ownership",
+      "label": "Initial SKU import & legacy data",
+      "default_priority": "critical",
+      "applies_when": "Business already has existing products or spreadsheets",
+      "depends_on": [],
+      "question": "How is your current inventory stored (Excel/CSV, existing ERP), and who will prepare the clean SKU data for initial import?"
+    },
+    {
+      "id": "inv_integrations",
+      "dimension": "integrations",
+      "label": "POS, accounting, or storefront sync",
+      "default_priority": "important",
+      "applies_when": "Inventory connects to sales or accounting tools",
+      "depends_on": [],
+      "question": "Must inventory sync with any existing POS, e-commerce store, or accounting software (e.g., QuickBooks, Tally, Shopify)?"
+    },
+    {
+      "id": "inv_offline_perf",
+      "dimension": "performance",
+      "label": "SKU scale & offline tolerance",
+      "default_priority": "optional",
+      "applies_when": "Large catalogues or poor warehouse Wi-Fi",
+      "depends_on": [],
+      "question": "Roughly how many SKUs and daily transactions are expected, and do warehouse areas have reliable internet or need offline support?"
+    },
+    {
+      "id": "inv_exports",
+      "dimension": "definition_of_done",
+      "label": "Reporting & CSV/PDF exports",
+      "default_priority": "optional",
+      "applies_when": "Management reviews stock valuation or turnover",
+      "depends_on": [],
+      "question": "Which stock reports or CSV/PDF exports are essential for day-one operations?"
+    },
+    {
+      "id": "inv_budget",
+      "dimension": "budget",
+      "label": "Budget range",
+      "default_priority": "critical",
+      "applies_when": "Every inventory system project",
+      "depends_on": [],
+      "question": "What budget range is approved for building and deploying this inventory system?"
+    },
+    {
+      "id": "inv_timeline",
+      "dimension": "timeline",
+      "label": "Rollout timeline",
+      "default_priority": "critical",
+      "applies_when": "Every inventory system project",
+      "depends_on": [],
+      "question": "When do you plan to switch operations onto the new system?"
+    }
+  ]
+}

@@ -1,0 +1,389 @@
+"""Pydantic v2 schemas for BriefReady pipeline, evidence rules, and API."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+FindingStatus = Literal["confirmed", "unclear", "missing", "conflicting"]
+PriorityLevel = Literal["critical", "important", "optional"]
+ResolutionState = Literal["open", "resolved", "deferred"]
+ProvenanceType = Literal[
+    "quote_backed", "developer_confirmed", "edited_by_user", "to_be_confirmed"
+]
+
+MAX_REQUEST_CHARS = 5000
+
+
+class Quote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(..., min_length=1)
+    start: int = Field(default=-1)
+    end: int = Field(default=-1)
+    verified: bool = Field(default=False)
+
+    @model_validator(mode="after")
+    def _validate_verified_offsets(self) -> "Quote":
+        if self.verified:
+            if self.start < 0 or self.end <= self.start:
+                raise ValueError(
+                    "Verified quotes must have valid offsets with 0 <= start < end."
+                )
+        return self
+
+
+class Resolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: ResolutionState = "open"
+    answer: str | None = None
+    resolved_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _validate_resolution_answer(self) -> "Resolution":
+        if self.state == "resolved" and (not self.answer or not self.answer.strip()):
+            raise ValueError("Resolved findings must include a non-empty answer.")
+        return self
+
+
+class Finding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    dimension: str = Field(..., min_length=1)
+    area: str = Field(..., min_length=1)
+    status: FindingStatus
+    statement: str = Field(..., min_length=1)
+    quotes: list[Quote] = Field(default_factory=list)
+    note: str | None = None
+    priority: PriorityLevel | None = None
+    resolution: Resolution = Field(default_factory=Resolution)
+    kb_id: str | None = None
+    edited_by_user: bool = False
+
+    @model_validator(mode="after")
+    def _validate_evidence_rules(self) -> "Finding":
+        if self.status == "missing":
+            if self.quotes:
+                raise ValueError("Findings with status 'missing' must have no quotes.")
+        else:
+            if len(self.quotes) < 1:
+                raise ValueError(
+                    f"Findings with status '{self.status}' must include at least one quote."
+                )
+        return self
+
+
+class KBEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., min_length=1)
+    dimension: str = Field(..., min_length=1)
+    label: str = Field(..., min_length=1)
+    default_priority: PriorityLevel
+    applies_when: str = Field(..., min_length=1)
+    depends_on: list[str] = Field(default_factory=list)
+    question: str = Field(..., min_length=1)
+
+
+class RecommendedItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    kb_id: str
+    dimension: str
+    area: str
+    label: str
+    priority: PriorityLevel
+    question: str
+    source_label: str = "suggested by the category baseline"
+    included_in_questions: bool = True
+    dismissed: bool = False
+
+
+class DependencyHint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    trigger_kb_id: str
+    trigger_label: str
+    missing_kb_ids: list[str]
+    missing_labels: list[str]
+    message: str
+
+
+class DeliverableItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    text: str = Field(..., min_length=1)
+    source_finding_id: str | None = None
+    origin: Literal["confirmed_quote", "developer_confirmed", "user_added"] = (
+        "confirmed_quote"
+    )
+    checked: bool = False
+    pending_note: str | None = None
+
+
+class QuestionItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    priority: PriorityLevel
+    dimension: str
+    area: str
+    question: str = Field(..., min_length=1)
+    source_finding_id: str | None = None
+    source_kb_id: str | None = None
+    quotes: list[str] = Field(default_factory=list)
+    included: bool = True
+    from_baseline: bool = False
+
+
+class BriefSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    content: str = "To be confirmed"
+    provenance: ProvenanceType = "to_be_confirmed"
+    edited_by_user: bool = False
+
+
+class BriefSections(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    overview: BriefSection
+    objective: BriefSection
+    users_roles: BriefSection
+    confirmed_requirements: BriefSection
+    unclear_items: BriefSection
+    missing_decisions: BriefSection
+    developer_confirmed_answers: BriefSection
+    deliverables: BriefSection
+    timeline: BriefSection
+    budget: BriefSection
+    definition_of_done: BriefSection
+    out_of_scope_deferred: BriefSection
+
+
+class VerificationWarning(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    finding_id: str
+    statement: str
+    action: Literal["downgraded_to_unclear", "dropped", "stripped_missing_quotes"]
+    bad_quotes: list[str]
+    message: str
+
+
+class ReadinessSignal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    open_critical_count: int = 0
+    open_conflict_count: int = 0
+    open_unclear_count: int = 0
+    open_missing_count: int = 0
+    confirmed_count: int = 0
+    resolved_count: int = 0
+    status_label: str
+    ready_signal: Literal["clarification_needed", "review_warnings", "no_critical_blockers"]
+
+
+class DimensionCoverage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dimension: str
+    label: str
+    area: str
+    confirmed: int = 0
+    unclear: int = 0
+    conflicting: int = 0
+    missing: int = 0
+    resolved: int = 0
+    dominant_status: Literal["confirmed", "unclear", "conflicting", "missing", "resolved", "none"]
+
+
+class AreaCoverage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    area: str
+    dimensions: list[DimensionCoverage]
+
+
+DevFlowActor = Literal["Client", "Developer", "Client & Developer", "System / QA"]
+DevFlowKind = Literal["clarify", "design", "build", "verify", "launch"]
+DevFlowStatus = Literal["confirmed", "tbc", "user_added"]
+
+
+class DevFlowNode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    title: str = Field(..., min_length=1)
+    description: str = ""
+    actor: DevFlowActor = "Developer"
+    kind: DevFlowKind = "build"
+    status: DevFlowStatus = "tbc"
+    x: float = 40.0
+    y: float = 40.0
+    source_finding_ids: list[str] = Field(default_factory=list)
+    edited_by_user: bool = False
+
+
+class DevFlowEdge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    source: str = Field(..., min_length=1)
+    target: str = Field(..., min_length=1)
+    label: str = ""
+
+
+class DevFlowGraph(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nodes: list[DevFlowNode] = Field(default_factory=list)
+    edges: list[DevFlowEdge] = Field(default_factory=list)
+
+
+class DevPlanAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_uncertain: bool
+    warning_title: str
+    reasons: list[str]
+    confirmed_count: int
+    open_blockers_count: int
+    sections: list[dict[str, str]]
+
+
+class DevPlanExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_uncertain: bool = False
+    include_diagram: bool = True
+    diagram_png_base64: str | None = None
+
+
+class DiagramPdfExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    diagram_png_base64: str = Field(..., min_length=1)
+
+
+class AnalysisCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    original_text: str
+
+    @field_validator("original_text")
+    @classmethod
+    def _validate_original_text(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("Project request text cannot be empty.")
+        if len(value) > MAX_REQUEST_CHARS:
+            raise ValueError(
+                f"Project request exceeds maximum length of {MAX_REQUEST_CHARS} characters "
+                f"(received {len(value)})."
+            )
+        return value
+
+
+class FindingPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    statement: str | None = None
+    note: str | None = None
+    priority: PriorityLevel | None = None
+    resolution: Resolution | None = None
+    delete: bool = False
+
+
+class BriefSectionPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str
+
+
+class AnalysisPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_override: str | None = None
+    finding_patches: list[FindingPatch] = Field(default_factory=list)
+    brief_patches: dict[str, BriefSectionPatch] = Field(default_factory=dict)
+    deliverables: list[DeliverableItem] | None = None
+    questions: list[QuestionItem] | None = None
+    recommended: list[RecommendedItem] | None = None
+    dev_flow: DevFlowGraph | None = None
+
+
+class ClassificationSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: str
+    detected_category: str
+    project_type: str
+    objective: str
+    target_users: list[str]
+    confidence: float
+    category_overridden: bool = False
+
+
+class AnalysisResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    original_text: str
+    classification: ClassificationSummary
+    pipeline_status: str
+    pipeline_stage: str
+    pipeline_step: int
+    pipeline_total_steps: int
+    error_message: str | None = None
+    findings: list[Finding]
+    recommended: list[RecommendedItem]
+    dependency_hints: list[DependencyHint]
+    deliverables: list[DeliverableItem]
+    questions: list[QuestionItem]
+    brief: BriefSections
+    warnings: list[VerificationWarning]
+    readiness: ReadinessSignal
+    coverage: list[AreaCoverage]
+    dev_flow: DevFlowGraph = Field(default_factory=DevFlowGraph)
+    quotes_verified_count: int
+    quotes_total_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProgressResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    pipeline_status: str
+    pipeline_stage: str
+    pipeline_step: int
+    pipeline_total_steps: int
+    error_message: str | None = None
+
+
+class CategoryInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    description: str
+    entry_count: int
+
+
+class HealthResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    provider: str
+    database: str
