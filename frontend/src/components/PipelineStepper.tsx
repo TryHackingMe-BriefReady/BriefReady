@@ -58,18 +58,18 @@ export const PipelineStepper: React.FC<PipelineStepperProps> = ({
               <div
                 className={`h-1.5 rounded-full transition-colors ${
                   done
-                    ? "bg-emerald-500"
+                    ? "bg-[#0e7c7b]"
                     : active
-                    ? "bg-slate-900 dark:bg-sky-400"
+                    ? "bg-[#14213d] dark:bg-sky-400"
                     : "bg-slate-200 dark:bg-slate-700"
                 }`}
               />
               <span
                 className={`inline-flex items-center gap-1 truncate text-[10px] font-medium ${
                   done
-                    ? "text-emerald-700 dark:text-emerald-400"
+                    ? "text-[#0a5f5e] dark:text-teal-300"
                     : active
-                    ? "text-slate-900 dark:text-slate-100"
+                    ? "text-[#14213d] dark:text-slate-100"
                     : "text-slate-400 dark:text-slate-500"
                 }`}
               >

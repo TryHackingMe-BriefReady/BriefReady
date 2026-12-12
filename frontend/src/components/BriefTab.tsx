@@ -53,63 +53,64 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
         <p className="text-xs text-slate-600">
-          Confirmed details only. Unresolved fields stay marked{" "}
-          <span className="font-semibold text-slate-800">To be confirmed</span>.
+          Confirmed details only · Unresolved fields stay{" "}
+          <span className="font-semibold text-slate-800">To be confirmed</span>
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
               setClientPreview((v) => !v);
               setEditingKey(null);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
               clientPreview
-                ? "border-blue-300 bg-blue-50 text-blue-800"
-                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                ? "border-[#b3d5d4] bg-[#ddf3f1] text-[#0a5f5e]"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
             }`}
           >
             <Eye className="h-3.5 w-3.5" />
-            {clientPreview ? "Exit Client Preview" : "Client Preview"}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCopy("md")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-          >
-            {copiedMode === "md" ? (
-              <>
-                <Check className="h-3.5 w-3.5" /> Copied Markdown
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" /> Copy Markdown
-              </>
-            )}
+            {clientPreview ? "Exit Preview" : "Client Preview"}
           </button>
           <button
             type="button"
             onClick={() => handleCopy("txt")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
             {copiedMode === "txt" ? (
               <>
-                <Check className="h-3.5 w-3.5" /> Copied Plain Text
+                <Check className="h-3.5 w-3.5" /> Copied Text
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5" /> Copy Plain Text
+                <Copy className="h-3.5 w-3.5" /> Plain Text
               </>
             )}
           </button>
           <button
             type="button"
             onClick={handleDownloadMd}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            title="Download Markdown (.md)"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
             <Download className="h-3.5 w-3.5" /> .md
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCopy("md")}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-medium text-white hover:bg-[#0a5f5e]"
+          >
+            {copiedMode === "md" ? (
+              <>
+                <Check className="h-3.5 w-3.5" /> Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" /> Copy Markdown
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -123,7 +124,7 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
           return (
             <section
               key={key}
-              className="rounded-xl border border-slate-200 bg-white p-4"
+              className="group rounded-xl border border-slate-200 bg-white p-4 transition hover:border-slate-300"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -137,9 +138,9 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
                       setEditingKey(key);
                       setDraftContent(sec.content);
                     }}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-500 opacity-70 transition-opacity hover:bg-slate-100 hover:text-slate-900 group-hover:opacity-100 group-focus-within:opacity-100"
                   >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
+                    <Pencil className="h-3 w-3" /> Edit
                   </button>
                 )}
               </div>
@@ -159,7 +160,7 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
                       type="button"
                       disabled={saving}
                       onClick={() => saveEdit(key)}
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                      className="inline-flex items-center gap-1 rounded-md bg-[#0e7c7b] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0a5f5e]"
                     >
                       <Check className="h-3.5 w-3.5" /> Save Section
                     </button>

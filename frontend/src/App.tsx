@@ -540,24 +540,24 @@ export function App() {
 
   const readinessBannerColor =
     analysis?.readiness.ready_signal === "no_critical_blockers"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+      ? "border-[#b7e1cc] bg-[#d8f0e4] text-[#0f5132] dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
       : analysis?.readiness.ready_signal === "review_warnings"
-      ? "border-amber-200 bg-amber-50 text-amber-900"
-      : "border-rose-200 bg-rose-50 text-rose-900";
+      ? "border-[#f5dfa1] bg-[#fef3d2] text-[#7c5206] dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+      : "border-[#f5c6c2] bg-[#fdecea] text-[#b42318] dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200";
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#f4f3ee] text-[#14213d] dark:bg-[#020617] dark:text-slate-100">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#14213d] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
       >
         Skip to main content
       </a>
       {/* Persistent Trust & Privacy Top Bar */}
-      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950">
+      <div className="border-b border-[#efe4c4] bg-[#fff4d6] px-4 py-2 text-xs text-[#6e4e04] dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-medium">
-            <ShieldAlert className="h-4 w-4 text-amber-700" aria-hidden="true" />
+            <ShieldAlert className="h-4 w-4 text-[#8c6406] dark:text-amber-300" aria-hidden="true" />
             <span>
               AI-assisted draft – needs client approval. Never treats unquoted
               assumptions as facts.
@@ -566,7 +566,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setShowPrivacyModal(true)}
-            className="inline-flex items-center gap-1 font-medium text-amber-900 underline hover:text-amber-950"
+            className="inline-flex items-center gap-1 font-medium text-[#6e4e04] underline hover:text-[#4d3602] dark:text-amber-200 dark:hover:text-amber-100"
           >
             <Lock className="h-3 w-3" /> Privacy Notice
           </button>
@@ -597,11 +597,11 @@ export function App() {
           {/* Left Top Section: Brand + New Request / Delete Data */}
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14213d] text-white dark:bg-slate-800">
                 <FileText className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-lg font-bold tracking-tight text-slate-900">
+                <h1 className="text-lg font-bold tracking-tight text-[#14213d] dark:text-slate-100">
                   BriefReady
                 </h1>
                 <p className="text-xs text-slate-500">
@@ -611,7 +611,7 @@ export function App() {
             </div>
 
             {analysis && (
-              <div className="flex items-center gap-2 sm:border-l sm:border-slate-200 sm:pl-3">
+              <div className="flex items-center sm:border-l sm:border-slate-200 sm:pl-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -619,37 +619,30 @@ export function App() {
                     setActiveFindingId(null);
                     setWorkspaceView("review");
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <RotateCcw className="h-3.5 w-3.5" /> New Request
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete My Data
                 </button>
               </div>
             )}
           </div>
 
-          {/* Right Top Section: Workspace Switcher + Doc/PDF + History + Theme */}
+          {/* Right Top Section: Workspace Switcher + Doc/PDF + Utilities */}
           <div className="flex flex-wrap items-center gap-2">
             {analysis && (
               <>
                 <div
                   role="group"
                   aria-label="Workspace view mode"
-                  className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+                  className="inline-flex h-8 items-center rounded-lg border border-[#e2dfd7] bg-[#e9e7df] p-0.5 dark:border-slate-700 dark:bg-slate-800"
                 >
                   <button
                     type="button"
                     onClick={() => setWorkspaceView("review")}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${
                       workspaceView === "review"
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
+                        : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
                     }`}
                   >
                     <ClipboardList className="h-3.5 w-3.5" />
@@ -658,10 +651,10 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setWorkspaceView("diagram")}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${
                       workspaceView === "diagram"
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
+                        : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
                     }`}
                   >
                     <GitBranch className="h-3.5 w-3.5" />
@@ -672,37 +665,53 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowDevPlanModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-semibold text-white hover:bg-[#0a5f5e]"
                 >
                   <FileDown className="h-3.5 w-3.5" /> Doc / PDF
                 </button>
               </>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowHistoryDrawer(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-              title="Open saved recent briefs"
-            >
-              <History className="h-3.5 w-3.5" /> Recent Briefs
-            </button>
+            <div className="flex items-center gap-1.5 sm:border-l sm:border-slate-200 sm:pl-2">
+              <button
+                type="button"
+                onClick={() => setShowHistoryDrawer(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                title="Open saved recent briefs"
+              >
+                <History className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Recent Briefs</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                setTheme((prev) => (prev === "light" ? "dark" : "light"))
-              }
-              aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
-              title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
-              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
-            >
-              {theme === "light" ? (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              {analysis && (
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  aria-label="Delete My Data"
+                  title="Delete My Data"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#f5c6c2] bg-white px-2.5 text-xs font-medium text-[#b42318] hover:bg-[#fdecea] dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">Delete Data</span>
+                </button>
               )}
-            </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setTheme((prev) => (prev === "light" ? "dark" : "light"))
+                }
+                aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+                title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              >
+                {theme === "light" ? (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -805,7 +814,7 @@ export function App() {
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder="Paste the client's email, chat message, or discovery notes here..."
-                  className="w-full rounded-xl border border-slate-300 p-3.5 text-sm leading-relaxed text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 p-3.5 text-sm leading-relaxed text-slate-900 focus:border-[#0e7c7b] focus:outline-none"
                 />
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <div className="flex flex-wrap items-center gap-2">
@@ -856,26 +865,6 @@ export function App() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[11px] font-medium text-slate-500">
-                  Quick try:
-                </span>
-                {SAMPLE_REQUESTS.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setInputText(s.text);
-                      setErrorMsg(null);
-                    }}
-                    title={s.description}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100"
-                  >
-                    {s.label.split("(")[0].trim()}
-                  </button>
-                ))}
-              </div>
-
               {loading && progressText && (
                 <PipelineStepper
                   currentStep={progressStep}
@@ -888,7 +877,7 @@ export function App() {
                 <button
                   type="submit"
                   disabled={loading || !inputText.trim() || inputText.length > MAX_CHARS}
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0e7c7b] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#0a5f5e] disabled:opacity-50"
                 >
                   {loading ? (
                     <>
@@ -1004,29 +993,29 @@ export function App() {
                 >
                 {/* Category Header + Readiness Signal */}
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                          Category
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          Project Scope
                         </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                          Confidence: {Math.round(analysis.classification.confidence * 100)}%
+                        <span className="rounded-full bg-[#ddf3f1] px-2.5 py-0.5 text-[11px] font-medium text-[#0a5f5e] dark:bg-teal-950/60 dark:text-teal-200">
+                          {Math.round(analysis.classification.confidence * 100)}% confidence
                         </span>
                         {analysis.classification.category_overridden && (
-                          <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+                          <span className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[11px] font-medium text-[#5b21b6]">
                             Overridden
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                      <p className="mt-1 truncate text-base font-semibold text-[#14213d] dark:text-slate-100">
                         {analysis.classification.project_type ||
                           analysis.classification.category}
                       </p>
                     </div>
 
                     <label htmlFor="override-category-select" className="flex items-center gap-2 text-xs text-slate-600">
-                      <span>Override category:</span>
+                      <span className="text-[11px] font-medium text-slate-500">Category</span>
                       <select
                         id="override-category-select"
                         name="overrideCategorySelect"
@@ -1034,7 +1023,7 @@ export function App() {
                         disabled={loading}
                         value={analysis.classification.category}
                         onChange={(e) => handleCategoryOverride(e.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+                        className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
                       >
                         {categories.length > 0 ? (
                           categories.map((c) => (
@@ -1063,13 +1052,13 @@ export function App() {
                     className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${readinessBannerColor}`}
                   >
                     <span className="font-semibold">
-                      Signal: {analysis.readiness.status_label}
+                      {analysis.readiness.status_label}
                     </span>
-                    <div className="flex flex-wrap gap-2 font-medium">
-                      <span>Confirmed: {analysis.readiness.confirmed_count}</span>
-                      <span>· Unclear: {analysis.readiness.open_unclear_count}</span>
-                      <span>· Missing: {analysis.readiness.open_missing_count}</span>
-                      <span>· Conflicts: {analysis.readiness.open_conflict_count}</span>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                      <span>{analysis.readiness.confirmed_count} confirmed</span>
+                      <span>{analysis.readiness.open_unclear_count} unclear</span>
+                      <span>{analysis.readiness.open_missing_count} missing</span>
+                      <span>{analysis.readiness.open_conflict_count} conflicts</span>
                     </div>
                   </div>
                 </div>
@@ -1078,7 +1067,7 @@ export function App() {
                 <div
                   role="tablist"
                   aria-label="Review workspace sections"
-                  className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5"
+                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-800"
                 >
                   {(
                     [
@@ -1117,10 +1106,10 @@ export function App() {
                         setActiveTab(nextTab);
                         tabRefs.current[nextTab]?.focus();
                       }}
-                      className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      className={`h-8 rounded-lg px-3 text-xs font-semibold transition ${
                         activeTab === t.id
-                          ? "bg-slate-900 text-white"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          ? "bg-[#14213d] text-white shadow-sm dark:bg-slate-900"
+                          : "text-slate-600 hover:bg-white/60 hover:text-[#14213d] dark:text-slate-300 dark:hover:text-white"
                       }`}
                     >
                       {t.label}
@@ -1303,7 +1292,7 @@ export function App() {
                 ref={privacyCloseBtnRef}
                 type="button"
                 onClick={() => setShowPrivacyModal(false)}
-                className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white"
+                className="rounded-lg bg-[#0e7c7b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0a5f5e]"
               >
                 Close
               </button>
@@ -1316,7 +1305,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+          className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-[#14213d] px-4 py-2.5 text-xs font-medium text-white shadow-lg"
         >
           <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
           <span>{toastMsg}</span>

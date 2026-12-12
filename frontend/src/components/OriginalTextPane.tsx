@@ -27,11 +27,11 @@ interface OriginalTextPaneProps {
 
 const SEGMENT_CLASSES: Record<FindingStatus, string> = {
   confirmed:
-    "bg-emerald-100/90 text-emerald-950 border-b-2 border-emerald-600 hover:bg-emerald-200/80",
+    "bg-[#d8f0e4] text-[#0f5132] border-b-2 border-[#0e7c7b] hover:bg-[#c3e8d5]",
   unclear:
-    "bg-amber-100/85 text-amber-950 border-b-2 border-dashed border-amber-600 hover:bg-amber-200/80",
+    "bg-[#fef3d2] text-[#7c5206] border-b-2 border-dashed border-[#d97706] hover:bg-[#fde9b0]",
   conflicting:
-    "bg-rose-100/90 text-rose-950 underline decoration-wavy decoration-rose-600 underline-offset-4 hover:bg-rose-200/80",
+    "bg-[#fdecea] text-[#b42318] underline decoration-wavy decoration-[#b42318] underline-offset-4 hover:bg-[#fad7d3]",
   missing: "",
 };
 
@@ -95,10 +95,10 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
 
         <div className="flex items-center gap-2">
           <span
-            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800"
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-[#b7e1cc] bg-[#d8f0e4] px-2.5 text-[11px] font-medium text-[#0f5132]"
             title="Quotes checked as exact substrings of the stored original text"
           >
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
             {quotesVerifiedCount}/{quotesTotalCount} verified
           </span>
 
@@ -110,7 +110,7 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
                 setDraftText(originalText);
                 setIsEditingInput(true);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
             >
               <Pencil className="h-3 w-3" />
               Edit & Re-run
@@ -154,7 +154,7 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
             <button
               type="submit"
               disabled={rerunning || !draftText.trim() || draftText.length > maxChars}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0a5f5e] disabled:opacity-50"
             >
               {rerunning ? (
                 <>
@@ -171,29 +171,29 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
       ) : (
         <>
           {/* Legend (uses text + line style + color, never color alone) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f9f8f5] px-4 py-2 text-[11px] text-slate-600 dark:bg-slate-800/60">
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block rounded border-b-2 border-emerald-600 bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-950">
+                <span className="inline-block rounded border-b-2 border-[#0e7c7b] bg-[#d8f0e4] px-1.5 py-0.5 font-medium text-[#0f5132]">
                   Abc
                 </span>
                 <span>Confirmed</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block rounded border-b-2 border-dashed border-amber-600 bg-amber-100 px-1.5 py-0.5 font-medium text-amber-950">
+                <span className="inline-block rounded border-b-2 border-dashed border-[#d97706] bg-[#fef3d2] px-1.5 py-0.5 font-medium text-[#7c5206]">
                   Abc
                 </span>
                 <span>Unclear</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block rounded bg-rose-100 px-1.5 py-0.5 font-medium text-rose-950 underline decoration-rose-600 decoration-wavy">
+                <span className="inline-block rounded bg-[#fdecea] px-1.5 py-0.5 font-medium text-[#b42318] underline decoration-[#b42318] decoration-wavy">
                   Abc
                 </span>
                 <span>Conflicting</span>
               </span>
             </div>
             <span
-              className="text-[11px] font-medium text-slate-500"
+              className="font-medium text-slate-500"
               title="Share of non-whitespace input text mapped to Confirmed, Unclear, or Conflicting findings"
             >
               {reviewedPct}% highlighted
@@ -222,7 +222,7 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
             </div>
           )}
 
-          <div className="overflow-y-auto px-4 py-4 text-sm leading-7 text-slate-800 whitespace-pre-wrap break-words">
+          <div className="overflow-y-auto px-5 py-4 text-sm leading-7 text-slate-800 whitespace-pre-wrap break-words">
             {segments.map((seg) => {
               if (!seg.dominantStatus || seg.spans.length === 0) {
                 return <span key={`${seg.start}-${seg.end}`}>{seg.text}</span>;

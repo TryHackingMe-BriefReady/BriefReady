@@ -47,11 +47,18 @@ const PRIORITY_ORDER: Record<PriorityLevel, number> = {
 };
 
 const LEFT_ACCENT: Record<FindingStatus, string> = {
-  conflicting: "border-l-4 border-l-rose-500",
-  unclear: "border-l-4 border-l-amber-500",
-  missing: "border-l-4 border-l-slate-400",
-  confirmed: "border-l-4 border-l-emerald-500",
+  conflicting: "border-l-4 border-l-[#b42318]",
+  unclear: "border-l-4 border-l-[#d97706]",
+  missing: "border-l-4 border-l-[#b57c00]",
+  confirmed: "border-l-4 border-l-[#0e7c7b]",
 };
+
+function findingLeftAccent(f: Finding): string {
+  if (f.status === "missing" && f.priority === "critical") {
+    return "border-l-4 border-l-[#b42318]";
+  }
+  return LEFT_ACCENT[f.status];
+}
 
 export const AuditTab: React.FC<AuditTabProps> = ({
   findings,
@@ -80,7 +87,6 @@ export const AuditTab: React.FC<AuditTabProps> = ({
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolveAnswer, setResolveAnswer] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [triageIndex, setTriageIndex] = useState(0);
 
   const areas = Array.from(new Set(coverage.map((c) => c.area)));
 
@@ -110,19 +116,6 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         f.resolution.state === "open"
     )
   );
-  const openTriageQueue = [...openConflicts, ...openNeedsClarification];
-  const stepTriage = (delta: number) => {
-    if (openTriageQueue.length === 0) return;
-    const nextIdx =
-      (triageIndex + delta + openTriageQueue.length) % openTriageQueue.length;
-    setTriageIndex(nextIdx);
-    const target = openTriageQueue[nextIdx];
-    const card = document.getElementById(`finding-card-${target.id}`);
-    card?.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (target.quotes.length > 0) {
-      onJumpToQuote(target.id);
-    }
-  };
   const confirmedList = filtered.filter(
     (f) => f.status === "confirmed" && f.resolution.state === "open"
   );
@@ -221,29 +214,33 @@ export const AuditTab: React.FC<AuditTabProps> = ({
       <article
         key={f.id}
         id={`finding-card-${f.id}`}
-        className={`rounded-xl border bg-white p-3.5 transition ${LEFT_ACCENT[f.status]} ${
+        className={`group rounded-xl border bg-white p-4 transition ${findingLeftAccent(f)} ${
           isHighlighted
-            ? "border-blue-500 ring-2 ring-blue-200"
-            : "border-slate-200"
+            ? "border-[#0e7c7b] ring-2 ring-[#b3d5d4]"
+            : "border-slate-200 hover:border-slate-300"
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={f.status} />
-            {f.status !== "confirmed" && <PriorityBadge priority={f.priority} />}
-            <ResolutionBadge state={f.resolution.state} />
-            <EvidenceBadge flags={f.evidence_flags} />
-            <span className="text-xs font-medium text-slate-500">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge status={f.status} />
+              {f.status !== "confirmed" && <PriorityBadge priority={f.priority} />}
+              {f.resolution.state !== "open" && (
+                <ResolutionBadge state={f.resolution.state} />
+              )}
+              <EvidenceBadge flags={f.evidence_flags} />
+            </div>
+            <p className="text-[11px] font-medium text-slate-500">
               {f.area} · {f.dimension.replace(/_/g, " ")}
-            </span>
+            </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
             <button
               type="button"
               onClick={() => startEdit(f)}
               aria-label={`Edit finding ${f.statement}`}
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               title="Edit"
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -253,7 +250,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
               disabled={isBusy}
               onClick={() => handleDelete(f.id)}
               aria-label={`Delete finding ${f.statement}`}
-              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+              className="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
               title="Remove"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -327,13 +324,13 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         )}
 
         {f.quotes.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {f.quotes.map((q, idx) => (
               <button
                 key={`${f.id}-q-${idx}`}
                 type="button"
                 onClick={() => onJumpToQuote(f.id)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-left text-xs text-slate-700 hover:border-blue-300 hover:bg-blue-50"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-left text-[11px] text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-slate-900"
                 title="Locate quote in original request"
               >
                 <QuoteIcon className="h-3 w-3 shrink-0 text-slate-400" />
@@ -395,7 +392,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         )}
 
         {f.status !== "confirmed" && !isResolving && (
-          <div className="mt-2.5 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
             {f.resolution.state === "open" ? (
               <>
                 <button
@@ -404,7 +401,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                     setResolvingId(f.id);
                     setResolveAnswer("");
                   }}
-                  className="rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                  className="inline-flex h-7 items-center rounded-md border border-[#b3d5d4] bg-[#ddf3f1] px-2.5 text-xs font-medium text-[#0a5f5e] hover:bg-[#cbeae7]"
                 >
                   Resolve
                 </button>
@@ -412,7 +409,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                   type="button"
                   disabled={isBusy}
                   onClick={() => handleDefer(f.id)}
-                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
                 >
                   Defer
                 </button>
@@ -422,7 +419,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleReopen(f.id)}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                className="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
               >
                 Reopen
               </button>
@@ -452,9 +449,9 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                     key={st}
                     type="button"
                     onClick={() => setStatusFilter(st)}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-medium capitalize transition ${
+                    className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium capitalize transition ${
                       statusFilter === st
-                        ? "border-slate-900 bg-slate-900 text-white"
+                        ? "border-[#0e7c7b] bg-[#0e7c7b] text-white"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
                     }`}
                   >
@@ -475,7 +472,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 setAreaFilter(e.target.value);
                 setDimensionFilter("all");
               }}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+              className="h-7 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700"
             >
               <option value="all">All areas</option>
               {areas.map((a) => (
@@ -488,14 +485,14 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <button
               type="button"
               onClick={() => setShowCoverageMap(!showCoverageMap)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
                 showCoverageMap || dimensionFilter !== "all"
-                  ? "border-blue-300 bg-blue-50 text-blue-800"
+                  ? "border-[#b3d5d4] bg-[#ddf3f1] text-[#0a5f5e]"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              Coverage Map
+              Coverage
             </button>
           </div>
         </div>
@@ -517,35 +514,6 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             >
               Clear filters
             </button>
-          </div>
-        )}
-
-        {openTriageQueue.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
-            <span className="font-medium text-slate-600">
-              Guided triage:{" "}
-              <strong className="text-slate-900">
-                {Math.min(triageIndex + 1, openTriageQueue.length)} of{" "}
-                {openTriageQueue.length}
-              </strong>{" "}
-              open item{openTriageQueue.length === 1 ? "" : "s"}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => stepTriage(-1)}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-              >
-                Prev Open
-              </button>
-              <button
-                type="button"
-                onClick={() => stepTriage(1)}
-                className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
-              >
-                Next Open Issue →
-              </button>
-            </div>
           </div>
         )}
 

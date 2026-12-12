@@ -74,7 +74,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
         <p className="text-xs text-slate-600">
           Built strictly from <span className="font-semibold">confirmed</span> and{" "}
           <span className="font-semibold">developer-confirmed</span> items.
@@ -82,7 +82,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-medium text-white hover:bg-[#0a5f5e]"
         >
           {copied ? (
             <>
@@ -90,7 +90,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
             </>
           ) : (
             <>
-              <Copy className="h-3.5 w-3.5" /> Copy Checklist (- [ ])
+              <Copy className="h-3.5 w-3.5" /> Copy Checklist
             </>
           )}
         </button>
@@ -106,7 +106,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
             {items.map((item, idx) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                className="group flex flex-wrap items-center justify-between gap-2 py-2.5"
               >
                 <div className="flex min-w-0 flex-1 items-start gap-2.5">
                   <input
@@ -170,7 +170,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5 opacity-50 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <button
                     type="button"
                     disabled={idx === 0}
@@ -223,12 +223,12 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             placeholder="Add a confirmed deliverable..."
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+            className="h-9 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-500 focus:outline-none"
           />
           <button
             type="submit"
             disabled={!newText.trim()}
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#0e7c7b] px-3.5 text-xs font-medium text-white hover:bg-[#0a5f5e] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" /> Add
           </button>

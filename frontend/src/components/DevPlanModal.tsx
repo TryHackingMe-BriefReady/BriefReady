@@ -282,7 +282,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
             type="button"
             disabled={blocked}
             onClick={() => void handleDownload("pdf")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0a5f5e] disabled:opacity-50"
           >
             {downloading === "pdf" ? (
               <>
