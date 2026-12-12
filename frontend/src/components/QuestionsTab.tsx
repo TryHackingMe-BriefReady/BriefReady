@@ -62,8 +62,19 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
 
   const selectedCount = questions.filter((q) => q.included).length;
 
+  const holdBackCount = questions.length - selectedCount;
+
   return (
     <div className="space-y-4">
+      {questions.length > 5 && (
+        <p
+          role="note"
+          className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-900"
+        >
+          Ask-5-first: the {selectedCount} highest-impact questions are pre-selected so the
+          client can answer quickly. {holdBackCount} more are ready to tick when you need them.
+        </p>
+      )}
       {/* Mode + Copy Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
