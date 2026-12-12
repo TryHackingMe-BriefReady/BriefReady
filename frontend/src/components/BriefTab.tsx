@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Copy, Download, Pencil, X } from "lucide-react";
+import { Check, Copy, Download, Eye, Pencil, X } from "lucide-react";
 import type { AnalysisResponse, BriefSections } from "../types";
 import {
   BRIEF_SECTION_ORDER,
@@ -18,6 +18,7 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
   const [draftContent, setDraftContent] = useState("");
   const [copiedMode, setCopiedMode] = useState<"md" | "txt" | null>(null);
   const [saving, setSaving] = useState(false);
+  const [clientPreview, setClientPreview] = useState(false);
 
   const handleCopy = async (mode: "md" | "txt") => {
     const text =
@@ -43,6 +44,8 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
     try {
       await onSaveSection(key, draftContent.trim() || "To be confirmed");
       setEditingKey(null);
+    } catch {
+      // Error banner is displayed by parent App
     } finally {
       setSaving(false);
     }
@@ -56,6 +59,21 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
           <span className="font-semibold text-slate-800">To be confirmed</span>.
         </p>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setClientPreview((v) => !v);
+              setEditingKey(null);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              clientPreview
+                ? "border-blue-300 bg-blue-50 text-blue-800"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            {clientPreview ? "Exit Client Preview" : "Client Preview"}
+          </button>
           <button
             type="button"
             onClick={() => handleCopy("md")}
@@ -112,7 +130,7 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
                   <h3 className="text-sm font-semibold text-slate-900">{sec.title}</h3>
                   <ProvenanceBadge provenance={sec.provenance} />
                 </div>
-                {!isEditing && (
+                {!clientPreview && !isEditing && (
                   <button
                     type="button"
                     onClick={() => {
@@ -126,9 +144,11 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
                 )}
               </div>
 
-              {isEditing ? (
+              {!clientPreview && isEditing ? (
                 <div className="mt-2.5 space-y-2">
                   <textarea
+                    id={`brief-section-${key}`}
+                    name={`briefSection-${key}`}
                     rows={4}
                     value={draftContent}
                     onChange={(e) => setDraftContent(e.target.value)}
@@ -155,20 +175,21 @@ export const BriefTab: React.FC<BriefTabProps> = ({ analysis, onSaveSection }) =
               ) : (
                 <div
                   onClick={() => {
+                    if (clientPreview) return;
                     setEditingKey(key);
                     setDraftContent(sec.content);
                   }}
-                  role="button"
-                  tabIndex={0}
+                  role={clientPreview ? undefined : "button"}
+                  tabIndex={clientPreview ? undefined : 0}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") {
+                    if (!clientPreview && e.key === "Enter") {
                       setEditingKey(key);
                       setDraftContent(sec.content);
                     }
                   }}
-                  className={`mt-2 cursor-pointer whitespace-pre-wrap rounded-lg p-1.5 text-sm transition hover:bg-slate-50 ${
-                    isTbc ? "italic text-slate-400" : "text-slate-800"
-                  }`}
+                  className={`mt-2 whitespace-pre-wrap rounded-lg p-1.5 text-sm transition ${
+                    clientPreview ? "" : "cursor-pointer hover:bg-slate-50"
+                  } ${isTbc ? "italic text-slate-400" : "text-slate-800"}`}
                 >
                   {sec.content}
                 </div>

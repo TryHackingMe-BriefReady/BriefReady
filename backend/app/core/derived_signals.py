@@ -490,6 +490,64 @@ def _fallback_question(f: Finding) -> str:
         f.dimension, f"Could you share your preference on this: {_clean(f.statement)}?"
     )
 
+# --- Ask-5-first question engine -------------------------------------------------------
+
+FIRST_ROUND_QUESTION_LIMIT = 5
+
+# Plain-English fallbacks (used when the AI wording step is unavailable or skipped a finding).
+DIMENSION_QUESTIONS: dict[str, str] = {
+    "business_goal": "What is the main goal you want this project to achieve for your business?",
+    "features": "Which features are essential for the first version, and which can wait?",
+    "pages_screens": "Roughly how many pages or screens do you expect, and what should each one show?",
+    "integrations": "Does this need to connect with any other tools or services you already use?",
+    "users_roles": "Who will use this, and do different people need different levels of access?",
+    "content_ownership": "Who will provide the text, photos and other content, and by when?",
+    "ui_ux_style": "Do you have a logo, brand colours or example websites whose look you like?",
+    "accessibility": "Do any of your users have accessibility needs we should plan for?",
+    "platform_devices": "Which devices should it work on: phones, tablets, desktop, or all of them?",
+    "budget": "What budget range do you have in mind for this project?",
+    "timeline": "When do you need this ready, and is that date fixed?",
+    "tech_constraints": "Is there any technology you must (or must not) use?",
+    "payments": "How should customers pay: card, UPI, cash on delivery, or something else?",
+    "security_privacy": "Will you collect personal or sensitive data that needs extra protection?",
+    "performance": "Do you expect heavy traffic or have any speed requirements?",
+    "hosting_domain": "Do you already have a domain name and hosting, or should we arrange them?",
+    "legal": "Are there legal or compliance requirements we should know about (for example privacy policy, tax rules)?",
+    "maintenance_support": "Who will maintain it after launch, and do you want ongoing support?",
+    "definition_of_done": "How will you decide the project is finished and ready to accept?",
+    "responsibilities": "Who is responsible for what, such as approvals, content and feedback?",
+}
+
+# Questions whose answers change scope/price the most go first within a priority tier.
+_DIMENSION_IMPACT: tuple[str, ...] = (
+    "budget", "timeline", "features", "payments", "pages_screens", "users_roles",
+    "integrations", "platform_devices", "content_ownership", "hosting_domain",
+    "business_goal", "tech_constraints", "definition_of_done", "responsibilities",
+    "ui_ux_style", "security_privacy", "performance", "legal", "accessibility",
+    "maintenance_support",
+)
+_IMPACT_RANK = {d: i for i, d in enumerate(_DIMENSION_IMPACT)}
+
+
+def _clean(text: str) -> str:
+    return text.strip().rstrip(".?! ")
+
+
+def _fallback_question(f: Finding) -> str:
+    """Deterministic, client-safe question text for a finding."""
+    if f.status == "conflicting":
+        return (
+            f"We noticed two statements that seem to conflict ({_clean(f.statement)}). "
+            "Which one should we follow?"
+        )
+    if f.status == "unclear":
+        detail = f" ({_clean(f.note)})" if f.note else ""
+        return f"Could you tell us more about \u201c{f.quotes[0].text}\u201d{detail}?"
+    return DIMENSION_QUESTIONS.get(
+        f.dimension, f"Could you share your preference on this: {_clean(f.statement)}?"
+    )
+
+
 def build_questions_from_open_items(
     findings: list[Finding],
     recommended: list[RecommendedItem],

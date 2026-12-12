@@ -657,6 +657,8 @@ export const DevFlowTab: React.FC<DevFlowTabProps> = ({
                   {editingEdgeId === edge.id ? (
                     <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-lg">
                       <input
+                        id={`edge-label-${edge.id}`}
+                        name={`edgeLabel-${edge.id}`}
                         type="text"
                         value={edgeLabelDraft}
                         onChange={(e) => setEdgeLabelDraft(e.target.value)}
@@ -868,6 +870,8 @@ const NodeInlineEditor: React.FC<{
       className="mt-2 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs select-text"
     >
       <input
+        id={`node-title-${node.id}`}
+        name={`nodeTitle-${node.id}`}
         type="text"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
@@ -875,6 +879,8 @@ const NodeInlineEditor: React.FC<{
         className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
       />
       <textarea
+        id={`node-desc-${node.id}`}
+        name={`nodeDesc-${node.id}`}
         rows={3}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
@@ -883,6 +889,8 @@ const NodeInlineEditor: React.FC<{
       />
       <div className="grid grid-cols-2 gap-1">
         <select
+          id={`node-actor-${node.id}`}
+          name={`nodeActor-${node.id}`}
           value={actor}
           onChange={(e) => setActor(e.target.value as DevFlowActor)}
           className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
@@ -893,6 +901,8 @@ const NodeInlineEditor: React.FC<{
           <option value="System / QA">System / QA</option>
         </select>
         <select
+          id={`node-status-${node.id}`}
+          name={`nodeStatus-${node.id}`}
           value={status}
           onChange={(e) => setStatus(e.target.value as DevFlowStatus)}
           className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
@@ -903,6 +913,8 @@ const NodeInlineEditor: React.FC<{
         </select>
       </div>
       <select
+        id={`node-kind-${node.id}`}
+        name={`nodeKind-${node.id}`}
         value={kind}
         onChange={(e) => setKind(e.target.value as DevFlowKind)}
         className="w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"

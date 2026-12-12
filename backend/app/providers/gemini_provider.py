@@ -3,6 +3,7 @@
 from __future__ import annotations
 import os
 
+import os
 import threading
 import time
 from typing import Any, TypeVar
@@ -161,6 +162,16 @@ class GeminiLLMProvider(LLMProvider):
                     raise LLMTimeoutError(
                         f"Gemini request timed out during '{step_name}': {msg}"
                     ) from root_exc
+                # Per-DAY free-tier quota: waiting seconds cannot help, so fail fast with a
+                # friendly message instead of burning the request timeout on retries.
+                compact = low_msg.replace(" ", "").replace("_", "")
+                if ("429" in msg or "resource_exhausted" in low_msg) and "perday" in compact:
+                    raise LLMQuotaError(
+                        "The AI service's daily free quota for this demo is used up "
+                        "(it resets at midnight Pacific time). Sample requests still load "
+                        "instantly, or please try again later."
+                    ) from root_exc
+
                 # Per-DAY free-tier quota: waiting seconds cannot help, so fail fast with a
                 # friendly message instead of burning the request timeout on retries.
                 compact = low_msg.replace(" ", "").replace("_", "")

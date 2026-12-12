@@ -70,16 +70,34 @@ _VAGUE_PATTERNS: list[tuple[str, str, str, str]] = [
         "No target load time, throughput, or timeline metric is specified.",
     ),
     (
-        r"\bflexible budget\b",
+        r"\bflexible(?:\s+budget)?\b|\bbudget\s+is\s+flexible\b",
         "budget",
-        "Budget described vaguely as 'flexible budget'",
+        "Budget described vaguely as 'flexible'",
         "No minimum/maximum spending range or fixed cap is stated.",
     ),
     (
-        r"\baffordable\b|\bcheap\b|\blow cost\b",
+        r"\baffordable\b|\bcheap\b|\blow cost\b|\bnot too costly\b",
         "budget",
         "Budget expectation described in relative terms",
         "No numeric budget range or ceiling is given.",
+    ),
+    (
+        r"\bnice\b|\bgood\b|\bgreat\b|\battractive\b|\buser[- ]friendly\b|\bintuitive\b",
+        "ui_ux_style",
+        "Quality or design goal stated subjectively",
+        "No measurable UX criteria, brand guidelines, or visual references are provided.",
+    ),
+    (
+        r"\bscalable\b|\brobust\b|\bhigh[- ]performing\b",
+        "performance",
+        "Non-functional expectation stated without target metrics",
+        "No expected user concurrency, latency target, or uptime SLA is specified.",
+    ),
+    (
+        r"\bmaybe\b|\bprobably\b|\bpossibly\b|\bmight\b|\bsomething like\b|\betc\.?\b|\bnot sure\b|\btbd\b",
+        "features",
+        "Requirement stated tentatively or left open-ended",
+        "Confirm whether this item is in v1 scope or deferred.",
     ),
 ]
 
@@ -105,8 +123,61 @@ def _split_clauses(text: str) -> list[str]:
         for ln in text.splitlines()
         if ln.strip() and not _is_prompt_injection_clause(ln)
     ]
-    parts = re.split(r"(?<=[.!?])\s+|\n+", "\n".join(safe_lines).strip())
+    parts = re.split(r"(?<=[.!?])\s+|\s*;\s+|\n+", "\n".join(safe_lines).strip())
     return [p.strip() for p in parts if p.strip()]
+
+
+_GREETING_RE = re.compile(
+    r"^(?:hi|hello|hey|dear\s+\w+|thanks|thank you|regards)[!.,\s]*$",
+    re.IGNORECASE,
+)
+
+_TENTATIVE_OR_VAGUE_CLAUSE_RE = re.compile(
+    r"\b(maybe|probably|possibly|might|perhaps|not sure|tbd|to be decided|something like|etc\.?|flexible|asap|soon|quickly|around|roughly|approximately)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_vague_only_clause(clause: str) -> bool:
+    """Return True when a clause only expresses tentative/subjective intent without concrete specs."""
+    if _TENTATIVE_OR_VAGUE_CLAUSE_RE.search(clause):
+        return True
+    has_vague_word = any(
+        re.search(pat, clause, re.IGNORECASE) for pat, _, _, _ in _VAGUE_PATTERNS
+    )
+    if not has_vague_word:
+        return False
+    # If it contains concrete numbers or explicit nouns/actions beyond a short style/speed wish, treat as confirmed + word-level unclear
+    has_concrete_entity = bool(
+        re.search(
+            r"\d|\b(page|screen|dashboard|portal|cart|checkout|stripe|upi|paypal|csv|pdf|api|login|admin|customer|user|booking|calendar|quiz|inventory|barcode|database|form|gallery|blog|menu|tracking|notification|alert|report|email|sms|whatsapp)\b",
+            clause,
+            re.IGNORECASE,
+        )
+    )
+    return not has_concrete_entity
+
+
+def _infer_dimension_for_clause(clause: str) -> tuple[str, str]:
+    low = clause.lower()
+    checks: list[tuple[tuple[str, ...], str, str]] = [
+        (("integrat", "api", "webhook", "whatsapp", "email", "sms", "sync", "export", "import", "csv", "excel", "pdf"), "integrations", "Integration or data exchange requirement stated"),
+        (("page", "screen", "tab", "modal", "landing", "section", "footer", "header", "nav"), "pages_screens", "Page or screen requirement stated"),
+        (("theme", "dark", "light", "color", "colour", "font", "brand", "logo", "style", "design", "layout", "ui", "ux"), "ui_ux_style", "UI/UX or visual style preference stated"),
+        (("user", "role", "admin", "customer", "client", "staff", "manager", "member", "permission", "account", "profile"), "users_roles", "User role or permission requirement stated"),
+        (("pay", "stripe", "upi", "invoice", "billing", "subscription", "pricing", "checkout", "refund"), "payments", "Payment or billing requirement stated"),
+        (("budget", "cost", "price", "$", "usd", "inr", "eur", "₹"), "budget", "Budget note stated in request"),
+        (("deadline", "launch", "week", "month", "day", "date", "timeline", "schedule", "deliver"), "timeline", "Timeline note stated in request"),
+        (("security", "auth", "encrypt", "gdpr", "privacy", "backup", "compliance", "audit"), "security_privacy", "Security or privacy requirement stated"),
+        (("mobile", "ios", "android", "desktop", "browser", "tablet", "responsive", "web"), "platform_devices", "Platform or device requirement stated"),
+        (("speed", "fast", "performance", "load", "latency", "scale", "traffic", "concurrent"), "performance", "Performance or scalability note stated"),
+        (("content", "photo", "image", "copy", "text", "video", "asset"), "content_ownership", "Content or media note stated"),
+        (("hosting", "domain", "server", "cloud", "deploy", "aws", "vercel", "render"), "hosting_domain", "Hosting or deployment note stated"),
+    ]
+    for keywords, dim, label in checks:
+        if any(k in low for k in keywords):
+            return dim, label
+    return "features", "Functional requirement stated in request"
 
 
 def _find_matching_clause(clauses: list[str], pattern: str) -> str | None:
@@ -404,17 +475,55 @@ class MockLLMProvider(LLMProvider):
                             }
                         )
 
-        # Ensure at least one business_goal confirmed finding if request states what they want to build
-        if clauses and not any(f["dimension"] == "business_goal" for f in findings):
-            findings.append(
-                {
-                    "dimension": "business_goal",
-                    "status": "confirmed",
-                    "statement": f"Primary request objective: {clauses[0][:120]}",
-                    "quotes": [clauses[0]],
-                    "note": None,
-                }
-            )
+        # Ensure every non-greeting, non-injection clause in the user request is classified
+        # as confirmed or unclear with a verbatim quote so the entire request is reviewable.
+        covered_clauses: set[str] = set()
+        for f in findings:
+            for q in f.get("quotes") or []:
+                covered_clauses.add(q.strip())
+
+        for idx, clause in enumerate(clauses):
+            if _GREETING_RE.match(clause):
+                continue
+            if clause in covered_clauses:
+                continue
+
+            if idx == 0 and not any(f["dimension"] == "business_goal" for f in findings):
+                findings.append(
+                    {
+                        "dimension": "business_goal",
+                        "status": "confirmed",
+                        "statement": f"Primary request objective: {clause[:120]}",
+                        "quotes": [clause],
+                        "note": None,
+                    }
+                )
+                covered_clauses.add(clause)
+                continue
+
+            dim, stmt_prefix = _infer_dimension_for_clause(clause)
+            is_tentative = _is_vague_only_clause(clause)
+            if is_tentative:
+                findings.append(
+                    {
+                        "dimension": dim,
+                        "status": "unclear",
+                        "statement": f"Tentative or under-specified statement: {clause[:120]}",
+                        "quotes": [clause],
+                        "note": "Clarify exact scope, concrete numbers, or whether this is confirmed for v1.",
+                    }
+                )
+            else:
+                findings.append(
+                    {
+                        "dimension": dim,
+                        "status": "confirmed",
+                        "statement": f"{stmt_prefix}: {clause[:120]}",
+                        "quotes": [clause],
+                        "note": None,
+                    }
+                )
+            covered_clauses.add(clause)
 
         # 3. Flag vague terms as unclear with exact word/phrase quote
         seen_vague: set[tuple[str, str]] = set()

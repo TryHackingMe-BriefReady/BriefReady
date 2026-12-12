@@ -1,20 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  CheckCircle2,
   ClipboardList,
+  Eraser,
   FileDown,
   FileText,
   GitBranch,
+  History,
   Loader2,
   Lock,
+  Moon,
   RotateCcw,
   ShieldAlert,
   Sparkles,
+  Sun,
   Trash2,
+  Upload,
 } from "lucide-react";
 import {
   createAnalysis,
   deleteAnalysis,
+  extractUploadedText,
   fetchCategories,
   getAnalysis,
   getProgress,
@@ -27,7 +34,9 @@ import { ChecklistTab } from "./components/ChecklistTab";
 import { DevFlowTab } from "./components/DevFlowTab";
 import { DevPlanModal } from "./components/DevPlanModal";
 import { OriginalTextPane } from "./components/OriginalTextPane";
+import { PipelineStepper } from "./components/PipelineStepper";
 import { QuestionsTab } from "./components/QuestionsTab";
+import { RecentBriefsDrawer } from "./components/RecentBriefsDrawer";
 import { SAMPLE_REQUESTS } from "./samples";
 import type {
   AnalysisResponse,
@@ -41,6 +50,7 @@ import type {
 
 const LAST_ANALYSIS_KEY = "briefready:lastAnalysisId";
 const MAX_CHARS = 5000;
+const LAST_ANALYSIS_KEY = "briefready:lastAnalysisId";
 
 const STAGE_LABELS: Record<string, string> = {
   queued: "Preparing analysis...",
@@ -65,15 +75,51 @@ export function App() {
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [progressStep, setProgressStep] = useState(1);
   const [progressText, setProgressText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorCanRetry, setErrorCanRetry] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<RightTab>("audit");
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("review");
   const [showDevPlanModal, setShowDevPlanModal] = useState(false);
+  const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingData, setDeletingData] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      return window.localStorage.getItem("briefready-theme") === "dark"
+        ? "dark"
+        : "light";
+    } catch {
+      return "light";
+    }
+  });
   const [mobilePane, setMobilePane] = useState<"original" | "review">("review");
   const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
   const [flashFindingId, setFlashFindingId] = useState<string | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [serverState, setServerState] = useState<
+    "checking" | "waking" | "ready" | "down"
+  >("checking");
+  const restoredRef = useRef(false);
+  const privacyCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const deleteCancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const tabRefs = useRef<Record<RightTab, HTMLButtonElement | null>>({
+    audit: null,
+    brief: null,
+    checklist: null,
+    questions: null,
+  });
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2600);
+  };
 
   const [serverState, setServerState] = useState<"checking" | "waking" | "ready" | "down">(
     "checking"
@@ -141,16 +187,20 @@ export function App() {
   const runAnalysisForText = async (textToAnalyze: string) => {
     if (!textToAnalyze.trim()) {
       setErrorMsg("Please paste a client project request before analyzing.");
+      setErrorCanRetry(false);
       return;
     }
     if (textToAnalyze.length > MAX_CHARS) {
       setErrorMsg(`Input exceeds ${MAX_CHARS} characters.`);
+      setErrorCanRetry(false);
       return;
     }
 
     setLastAttemptText(textToAnalyze);
     setErrorMsg(null);
+    setErrorCanRetry(false);
     setLoading(true);
+    setProgressStep(1);
     setProgressText(STAGE_LABELS.validating_input);
 
     try {
@@ -167,6 +217,7 @@ export function App() {
       for (let i = 0; i < 240; i++) {
         await new Promise((r) => window.setTimeout(r, 500));
         const prog = await getProgress(created.id);
+        setProgressStep(prog.pipeline_step || 1);
         setProgressText(
           STAGE_LABELS[prog.pipeline_stage] ||
             `Step ${prog.pipeline_step}/${prog.pipeline_total_steps}...`
@@ -194,6 +245,7 @@ export function App() {
           ? err.message
           : "Unexpected error analyzing the request.";
       setErrorMsg(msg);
+      setErrorCanRetry(true);
     } finally {
       setLoading(false);
       setProgressText(null);
@@ -232,12 +284,33 @@ export function App() {
     }, 60);
   };
 
-  const handlePatchFinding = async (patch: FindingPatchPayload) => {
+  const runSafePatch = async (
+    payload: Parameters<typeof patchAnalysis>[1],
+    fallbackError: string,
+    rethrow = false,
+    successToast?: string
+  ) => {
     if (!analysis) return;
-    const updated = await patchAnalysis(analysis.id, {
-      finding_patches: [patch],
-    });
-    setAnalysis(updated);
+    setErrorMsg(null);
+    setErrorCanRetry(false);
+    try {
+      const updated = await patchAnalysis(analysis.id, payload);
+      setAnalysis(updated);
+      if (successToast) showToast(successToast);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : fallbackError);
+      setErrorCanRetry(false);
+      if (rethrow) throw err;
+    }
+  };
+
+  const handlePatchFinding = async (patch: FindingPatchPayload) => {
+    await runSafePatch(
+      { finding_patches: [patch] },
+      "Failed to update finding.",
+      true,
+      "Finding updated."
+    );
   };
 
   const handleCategoryOverride = async (newCategory: string) => {
@@ -245,6 +318,7 @@ export function App() {
     setLoading(true);
     setProgressText("Re-evaluating category baseline (Steps 5–8)...");
     setErrorMsg(null);
+    setErrorCanRetry(false);
     try {
       const updated = await patchAnalysis(analysis.id, {
         category_override: newCategory,
@@ -254,6 +328,7 @@ export function App() {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to switch category."
       );
+      setErrorCanRetry(false);
     } finally {
       setLoading(false);
       setProgressText(null);
@@ -267,8 +342,10 @@ export function App() {
         ? { ...r, included_in_questions: !r.included_in_questions }
         : r
     );
-    const updated = await patchAnalysis(analysis.id, { recommended: nextRec });
-    setAnalysis(updated);
+    await runSafePatch(
+      { recommended: nextRec },
+      "Failed to update recommended item."
+    );
   };
 
   const handleDismissRecommended = async (kbId: string) => {
@@ -276,61 +353,148 @@ export function App() {
     const nextRec = analysis.recommended.map((r) =>
       r.kb_id === kbId ? { ...r, dismissed: true } : r
     );
-    const updated = await patchAnalysis(analysis.id, { recommended: nextRec });
-    setAnalysis(updated);
+    await runSafePatch(
+      { recommended: nextRec },
+      "Failed to dismiss recommended item."
+    );
   };
 
   const handleSaveBriefSection = async (
     key: keyof BriefSections,
     content: string
   ) => {
-    if (!analysis) return;
-    const updated = await patchAnalysis(analysis.id, {
-      brief_patches: { [key]: { content } },
-    });
-    setAnalysis(updated);
+    await runSafePatch(
+      { brief_patches: { [key]: { content } } },
+      "Failed to save brief section.",
+      true
+    );
   };
 
   const handleUpdateDeliverables = async (next: DeliverableItem[]) => {
-    if (!analysis) return;
-    const updated = await patchAnalysis(analysis.id, { deliverables: next });
-    setAnalysis(updated);
+    await runSafePatch(
+      { deliverables: next },
+      "Failed to update deliverables checklist."
+    );
   };
 
   const handleUpdateQuestions = async (next: QuestionItem[]) => {
-    if (!analysis) return;
-    const updated = await patchAnalysis(analysis.id, { questions: next });
-    setAnalysis(updated);
+    await runSafePatch(
+      { questions: next },
+      "Failed to update client questions."
+    );
   };
 
   const handleSaveDevFlow = async (next: DevFlowGraph) => {
-    if (!analysis) return;
-    const updated = await patchAnalysis(analysis.id, { dev_flow: next });
-    setAnalysis(updated);
+    await runSafePatch({ dev_flow: next }, "Failed to save development diagram.");
   };
 
   const handleRegenerateDevFlow = async () => {
     if (!analysis) return;
-    // Clearing edited_by_user flags allows PATCH to rebuild flow from current findings
-    const cleared: DevFlowGraph = {
-      nodes: analysis.dev_flow.nodes.map((n) => ({
-        ...n,
-        edited_by_user: false,
-        status: n.status === "user_added" ? "tbc" : n.status,
-      })),
-      edges: analysis.dev_flow.edges,
-    };
-    await patchAnalysis(analysis.id, { dev_flow: cleared });
-    // Trigger deterministic rebuild via empty finding patch
-    const rebuilt = await patchAnalysis(analysis.id, { finding_patches: [] });
-    setAnalysis(rebuilt);
+    setErrorMsg(null);
+    setErrorCanRetry(false);
+    try {
+      // Clearing edited_by_user flags allows PATCH to rebuild flow from current findings
+      const cleared: DevFlowGraph = {
+        nodes: analysis.dev_flow.nodes.map((n) => ({
+          ...n,
+          edited_by_user: false,
+          status: n.status === "user_added" ? "tbc" : n.status,
+        })),
+        edges: analysis.dev_flow.edges,
+      };
+      await patchAnalysis(analysis.id, { dev_flow: cleared });
+      // Trigger deterministic rebuild via empty finding patch
+      const rebuilt = await patchAnalysis(analysis.id, { finding_patches: [] });
+      setAnalysis(rebuilt);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to regenerate diagram."
+      );
+      setErrorCanRetry(false);
+    }
   };
 
   const handleDeleteAnalysis = async () => {
     if (!analysis) return;
-    await deleteAnalysis(analysis.id);
-    setAnalysis(null);
-    setActiveFindingId(null);
+    setDeletingData(true);
+    setErrorMsg(null);
+    setErrorCanRetry(false);
+    try {
+      await deleteAnalysis(analysis.id);
+      setAnalysis(null);
+      setActiveFindingId(null);
+      setShowDeleteConfirm(false);
+      showToast("Analysis permanently deleted.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to delete analysis data."
+      );
+      setErrorCanRetry(false);
+    } finally {
+      setDeletingData(false);
+    }
+  };
+
+  const handleOpenSavedAnalysis = async (id: string) => {
+    setErrorMsg(null);
+    setErrorCanRetry(false);
+    try {
+      const loaded = await getAnalysis(id);
+      setAnalysis(loaded);
+      setInputText(loaded.original_text);
+      setActiveFindingId(null);
+      setWorkspaceView("review");
+      setActiveTab("audit");
+      showToast("Loaded saved brief.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to load saved brief."
+      );
+    }
+  };
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setErrorMsg(null);
+    setErrorCanRetry(false);
+    setUploadingFile(true);
+    try {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv") || lower.endsWith(".log")) {
+        const text = (await file.text()).trim();
+        if (!text) throw new Error("Uploaded file is empty.");
+        const clipped = text.slice(0, MAX_CHARS);
+        setInputText(clipped);
+        showToast(
+          text.length > MAX_CHARS
+            ? `Loaded ${file.name} (trimmed to ${MAX_CHARS} chars).`
+            : `Loaded ${file.name}.`
+        );
+      } else {
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 8192) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        }
+        const b64 = window.btoa(binary);
+        const extracted = await extractUploadedText(file.name, b64);
+        setInputText(extracted.text);
+        showToast(
+          extracted.truncated
+            ? `Loaded ${extracted.filename} (trimmed to ${MAX_CHARS} chars).`
+            : `Loaded ${extracted.filename}.`
+        );
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not read uploaded file."
+      );
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   const readinessBannerColor =
@@ -342,6 +506,12 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Persistent Trust & Privacy Top Bar */}
       <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-950">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
@@ -414,8 +584,8 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleDeleteAnalysis}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
                 >
                   <Trash2 className="h-3.5 w-3.5" /> Delete My Data
                 </button>
@@ -423,7 +593,7 @@ export function App() {
             )}
           </div>
 
-          {/* Right Top Section: Workspace Switcher + Doc/PDF */}
+          {/* Right Top Section: Workspace Switcher + Doc/PDF + History + Theme */}
           <div className="flex flex-wrap items-center gap-2">
             {analysis && (
               <>
@@ -467,11 +637,37 @@ export function App() {
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowHistoryDrawer(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              title="Open saved recent briefs"
+            >
+              <History className="h-3.5 w-3.5" /> Recent Briefs
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setTheme((prev) => (prev === "light" ? "dark" : "light"))
+              }
+              aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+              title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+            >
+              {theme === "light" ? (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </header>
 
       <main
+        id="main-content"
         className={`mx-auto px-4 py-6 ${
           analysis && workspaceView === "diagram" ? "max-w-[1600px]" : "max-w-7xl"
         }`}
@@ -482,16 +678,30 @@ export function App() {
             className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
           >
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => runAnalysisForText(lastAttemptText || inputText)}
-              className="rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100"
-            >
-              Retry
-            </button>
+            <div className="flex items-center gap-2">
+              {errorCanRetry && (
+                <button
+                  type="button"
+                  onClick={() => runAnalysisForText(lastAttemptText || inputText)}
+                  className="rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                >
+                  Retry
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setErrorCanRetry(false);
+                }}
+                className="rounded-md border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-800 hover:bg-rose-100"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 
@@ -512,9 +722,11 @@ export function App() {
                 </p>
               </div>
 
-              <label className="text-xs text-slate-600">
+              <label htmlFor="sample-request-select" className="text-xs text-slate-600">
                 <span className="sr-only">Load sample request</span>
                 <select
+                  id="sample-request-select"
+                  name="sampleRequestSelect"
                   aria-label="Load sample request"
                   value=""
                   onChange={(e) => {
@@ -547,14 +759,50 @@ export function App() {
                 </label>
                 <textarea
                   id="client-request-input"
+                  name="clientRequestInput"
                   rows={9}
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder="Paste the client's email, chat message, or discovery notes here..."
                   className="w-full rounded-xl border border-slate-300 p-3.5 text-sm leading-relaxed text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
-                <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500">
-                  <span>No external integrations; API keys stay server-side.</span>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      id="upload-request-file"
+                      name="uploadRequestFile"
+                      type="file"
+                      accept=".txt,.md,.csv,.log,.docx"
+                      onChange={handleUploadFile}
+                      className="sr-only"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingFile || loading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      <Upload className="h-3 w-3" />
+                      {uploadingFile ? "Reading file..." : "Upload .txt / .md / .docx"}
+                    </button>
+                    {inputText && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setInputText("");
+                          setErrorMsg(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                      >
+                        <Eraser className="h-3 w-3" /> Clear
+                      </button>
+                    )}
+                    <span className="hidden sm:inline">
+                      No external integrations; API keys stay server-side.
+                    </span>
+                  </div>
                   <span
                     className={
                       inputText.length > MAX_CHARS
@@ -567,15 +815,34 @@ export function App() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="text-xs text-slate-500">
-                  {loading && progressText && (
-                    <span className="inline-flex items-center gap-2 font-medium text-slate-700">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      {progressText}
-                    </span>
-                  )}
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] font-medium text-slate-500">
+                  Quick try:
+                </span>
+                {SAMPLE_REQUESTS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setInputText(s.text);
+                      setErrorMsg(null);
+                    }}
+                    title={s.description}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                  >
+                    {s.label.split("(")[0].trim()}
+                  </button>
+                ))}
+              </div>
+
+              {loading && progressText && (
+                <PipelineStepper
+                  currentStep={progressStep}
+                  stageLabel={progressText}
+                />
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
 
                 <button
                   type="submit"
@@ -717,9 +984,11 @@ export function App() {
                       </p>
                     </div>
 
-                    <label className="flex items-center gap-2 text-xs text-slate-600">
+                    <label htmlFor="override-category-select" className="flex items-center gap-2 text-xs text-slate-600">
                       <span>Override category:</span>
                       <select
+                        id="override-category-select"
+                        name="overrideCategorySelect"
                         aria-label="Override project category"
                         disabled={loading}
                         value={analysis.classification.category}
@@ -783,13 +1052,30 @@ export function App() {
                         label: `Questions (${analysis.questions.filter((q) => q.included).length})`,
                       },
                     ] as const
-                  ).map((t) => (
+                  ).map((t, idx, allTabs) => (
                     <button
                       key={t.id}
+                      id={`tab-${t.id}`}
+                      ref={(el) => {
+                        tabRefs.current[t.id] = el;
+                      }}
                       role="tab"
                       aria-selected={activeTab === t.id}
+                      aria-controls={`tabpanel-${t.id}`}
+                      tabIndex={activeTab === t.id ? 0 : -1}
                       type="button"
                       onClick={() => setActiveTab(t.id)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                        e.preventDefault();
+                        const nextIdx =
+                          e.key === "ArrowRight"
+                            ? (idx + 1) % allTabs.length
+                            : (idx - 1 + allTabs.length) % allTabs.length;
+                        const nextTab = allTabs[nextIdx].id;
+                        setActiveTab(nextTab);
+                        tabRefs.current[nextTab]?.focus();
+                      }}
                       className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition ${
                         activeTab === t.id
                           ? "bg-slate-900 text-white"
@@ -802,38 +1088,62 @@ export function App() {
                 </div>
 
                 {activeTab === "audit" && (
-                  <AuditTab
-                    findings={analysis.findings}
-                    coverage={analysis.coverage}
-                    recommended={analysis.recommended}
-                    dependencyHints={analysis.dependency_hints}
-                    activeFindingId={activeFindingId}
-                    onJumpToQuote={handleJumpToQuote}
-                    onPatchFinding={handlePatchFinding}
-                    onToggleRecommendedQuestion={handleToggleRecommendedQuestion}
-                    onDismissRecommended={handleDismissRecommended}
-                  />
+                  <div
+                    role="tabpanel"
+                    id="tabpanel-audit"
+                    aria-labelledby="tab-audit"
+                  >
+                    <AuditTab
+                      findings={analysis.findings}
+                      coverage={analysis.coverage}
+                      recommended={analysis.recommended}
+                      dependencyHints={analysis.dependency_hints}
+                      activeFindingId={activeFindingId}
+                      onJumpToQuote={handleJumpToQuote}
+                      onPatchFinding={handlePatchFinding}
+                      onToggleRecommendedQuestion={handleToggleRecommendedQuestion}
+                      onDismissRecommended={handleDismissRecommended}
+                    />
+                  </div>
                 )}
 
                 {activeTab === "brief" && (
-                  <BriefTab
-                    analysis={analysis}
-                    onSaveSection={handleSaveBriefSection}
-                  />
+                  <div
+                    role="tabpanel"
+                    id="tabpanel-brief"
+                    aria-labelledby="tab-brief"
+                  >
+                    <BriefTab
+                      analysis={analysis}
+                      onSaveSection={handleSaveBriefSection}
+                    />
+                  </div>
                 )}
 
                 {activeTab === "checklist" && (
-                  <ChecklistTab
-                    items={analysis.deliverables}
-                    onUpdateDeliverables={handleUpdateDeliverables}
-                  />
+                  <div
+                    role="tabpanel"
+                    id="tabpanel-checklist"
+                    aria-labelledby="tab-checklist"
+                  >
+                    <ChecklistTab
+                      items={analysis.deliverables}
+                      onUpdateDeliverables={handleUpdateDeliverables}
+                    />
+                  </div>
                 )}
 
                 {activeTab === "questions" && (
-                  <QuestionsTab
-                    questions={analysis.questions}
-                    onUpdateQuestions={handleUpdateQuestions}
-                  />
+                  <div
+                    role="tabpanel"
+                    id="tabpanel-questions"
+                    aria-labelledby="tab-questions"
+                  >
+                    <QuestionsTab
+                      questions={analysis.questions}
+                      onUpdateQuestions={handleUpdateQuestions}
+                    />
+                  </div>
                 )}
               </div>
               )}
@@ -849,6 +1159,61 @@ export function App() {
           graph={analysis.dev_flow}
           onClose={() => setShowDevPlanModal(false)}
         />
+      )}
+
+      <RecentBriefsDrawer
+        open={showHistoryDrawer}
+        activeAnalysisId={analysis?.id ?? null}
+        onClose={() => setShowHistoryDrawer(false)}
+        onSelectAnalysis={handleOpenSavedAnalysis}
+        onDeletedActive={() => {
+          setAnalysis(null);
+          setActiveFindingId(null);
+        }}
+        onNotify={showToast}
+      />
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
+          <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2
+              id="delete-confirm-title"
+              className="text-base font-bold text-slate-900"
+            >
+              Permanently Delete Analysis?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              This will permanently remove the stored client request, extracted
+              findings, draft brief, deliverables, questions, and development
+              diagram from the database. This action cannot be undone.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                ref={deleteCancelBtnRef}
+                type="button"
+                disabled={deletingData}
+                onClick={() => setShowDeleteConfirm(false)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingData}
+                onClick={() => void handleDeleteAnalysis()}
+                className="rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingData ? "Deleting..." : "Delete Permanently"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Privacy Notice Modal */}
@@ -894,6 +1259,7 @@ export function App() {
             </ul>
             <div className="mt-4 flex justify-end">
               <button
+                ref={privacyCloseBtnRef}
                 type="button"
                 onClick={() => setShowPrivacyModal(false)}
                 className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white"
@@ -902,6 +1268,17 @@ export function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {/* Toast Feedback */}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+        >
+          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <span>{toastMsg}</span>
         </div>
       )}
     </div>

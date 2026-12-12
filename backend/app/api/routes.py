@@ -3,6 +3,7 @@ from app.core.evidence_check import assess_evidence
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -27,6 +28,14 @@ from app.core.derived_signals import (
     compute_coverage,
     compute_readiness,
 )
+from app.core.evidence_check import assess_evidence
+from app.core.file_extractor import extract_text_from_upload
+from app.core.guards import (
+    check_daily_capacity,
+    check_rate_limit,
+    client_ip,
+    expire_if_stale,
+)
 from app.core.kb_loader import get_category_kb, list_categories
 from app.core.pdf_builder import (
     assess_dev_plan,
@@ -36,6 +45,7 @@ from app.core.pdf_builder import (
     render_diagram_only_pdf,
 )
 from app.core.priority_engine import assign_priorities
+from app.core.result_cache import delete_cached, get_cached_result, store_result
 from app.database import SessionLocal, get_db
 from app.models import AnalysisORM
 from app.pipeline.orchestrator import BriefReadyPipeline, PipelineResult
@@ -43,6 +53,7 @@ from app.providers.base import LLMProviderError, LLMQuotaError, LLMTimeoutError
 from app.providers.factory import get_llm_provider
 from app.schemas import (
     AnalysisCreateRequest,
+    AnalysisListItem,
     AnalysisPatchRequest,
     AnalysisResponse,
     BriefSections,
@@ -59,10 +70,20 @@ from app.schemas import (
     ProgressResponse,
     QuestionItem,
     RecommendedItem,
+    TextExtractRequest,
+    TextExtractResponse,
     VerificationWarning,
 )
 
 router = APIRouter(prefix="/api", tags=["briefready"])
+logger = logging.getLogger(__name__)
+
+
+def _decode_diagram_or_400(raw_b64: str | None) -> bytes | None:
+    try:
+        return decode_base64_image(raw_b64)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _empty_brief() -> dict:
@@ -220,12 +241,15 @@ def _execute_pipeline_job(analysis_id: str) -> None:
             "Unexpected server error while analysing. Please press Retry.",
         )
     except (LLMProviderError, ValueError) as exc:
-        row = db.get(AnalysisORM, analysis_id)
-        if row:
-            row.pipeline_status = "failed"
-            row.pipeline_stage = "error"
-            row.error_message = str(exc)
-            db.commit()
+        _fail_job(db, analysis_id, "error", str(exc))
+    except Exception:
+        logger.exception("Unexpected error in pipeline job %s", analysis_id)
+        _fail_job(
+            db,
+            analysis_id,
+            "error",
+            "Unexpected error while running the analysis pipeline. Please retry.",
+        )
     finally:
         db.close()
 
@@ -246,6 +270,71 @@ def health_check(db: Session = Depends(get_db)) -> HealthResponse:
 def get_categories() -> list[CategoryInfo]:
     settings = get_settings()
     return list_categories(settings.kb_dir)
+
+
+@router.post("/extract-text", response_model=TextExtractResponse)
+def extract_uploaded_text(payload: TextExtractRequest) -> TextExtractResponse:
+    try:
+        text, truncated = extract_text_from_upload(
+            payload.filename, payload.content_base64
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TextExtractResponse(
+        filename=payload.filename,
+        text=text,
+        char_count=len(text),
+        truncated=truncated,
+    )
+
+
+@router.get("/analyses", response_model=list[AnalysisListItem])
+def list_analyses(
+    limit: int = Query(default=20, ge=1, le=50),
+    q: str = Query(default="", max_length=120),
+    db: Session = Depends(get_db),
+) -> list[AnalysisListItem]:
+    rows = (
+        db.query(AnalysisORM)
+        .order_by(AnalysisORM.updated_at.desc())
+        .limit(100 if q.strip() else limit)
+        .all()
+    )
+    query_lower = q.strip().lower()
+    items: list[AnalysisListItem] = []
+    for row in rows:
+        if query_lower:
+            haystack = (
+                f"{row.original_text} {row.project_type} {row.category}"
+            ).lower()
+            if query_lower not in haystack:
+                continue
+        findings = [Finding.model_validate(f) for f in (row.findings or [])]
+        readiness = compute_readiness(findings)
+        preview = " ".join(row.original_text.split())
+        if len(preview) > 140:
+            preview = preview[:137] + "..."
+        items.append(
+            AnalysisListItem(
+                id=row.id,
+                original_text_preview=preview,
+                category=row.category,
+                project_type=row.project_type,
+                confidence=row.confidence,
+                pipeline_status=row.pipeline_status,
+                ready_signal=readiness.ready_signal,
+                status_label=readiness.status_label,
+                quotes_verified_count=row.quotes_verified_count,
+                quotes_total_count=row.quotes_total_count,
+                open_critical_count=readiness.open_critical_count,
+                open_conflict_count=readiness.open_conflict_count,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+            )
+        )
+        if len(items) >= limit:
+            break
+    return items
 
 
 @router.post(
@@ -664,7 +753,7 @@ def export_dev_plan_pdf(
             },
         )
     img_bytes = (
-        decode_base64_image(payload.diagram_png_base64)
+        _decode_diagram_or_400(payload.diagram_png_base64)
         if payload.include_diagram
         else None
     )
@@ -697,7 +786,7 @@ def export_dev_plan_docx(
             },
         )
     img_bytes = (
-        decode_base64_image(payload.diagram_png_base64)
+        _decode_diagram_or_400(payload.diagram_png_base64)
         if payload.include_diagram
         else None
     )
@@ -719,7 +808,7 @@ def export_dev_diagram_pdf(
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
-    img_bytes = decode_base64_image(payload.diagram_png_base64)
+    img_bytes = _decode_diagram_or_400(payload.diagram_png_base64)
     if not img_bytes:
         raise HTTPException(status_code=400, detail="Diagram image payload is empty.")
     pdf_bytes = render_diagram_only_pdf(img_bytes, category=row.category)
