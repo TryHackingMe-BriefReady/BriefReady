@@ -433,6 +433,62 @@ def build_deliverables_from_findings(
     items.extend(user_added)
     return items
 
+# --- Ask-5-first question engine -------------------------------------------------------
+
+FIRST_ROUND_QUESTION_LIMIT = 5
+
+# Plain-English fallbacks (used when the AI wording step is unavailable or skipped a finding).
+DIMENSION_QUESTIONS: dict[str, str] = {
+    "business_goal": "What is the main goal you want this project to achieve for your business?",
+    "features": "Which features are essential for the first version, and which can wait?",
+    "pages_screens": "Roughly how many pages or screens do you expect, and what should each one show?",
+    "integrations": "Does this need to connect with any other tools or services you already use?",
+    "users_roles": "Who will use this, and do different people need different levels of access?",
+    "content_ownership": "Who will provide the text, photos and other content, and by when?",
+    "ui_ux_style": "Do you have a logo, brand colours or example websites whose look you like?",
+    "accessibility": "Do any of your users have accessibility needs we should plan for?",
+    "platform_devices": "Which devices should it work on: phones, tablets, desktop, or all of them?",
+    "budget": "What budget range do you have in mind for this project?",
+    "timeline": "When do you need this ready, and is that date fixed?",
+    "tech_constraints": "Is there any technology you must (or must not) use?",
+    "payments": "How should customers pay: card, UPI, cash on delivery, or something else?",
+    "security_privacy": "Will you collect personal or sensitive data that needs extra protection?",
+    "performance": "Do you expect heavy traffic or have any speed requirements?",
+    "hosting_domain": "Do you already have a domain name and hosting, or should we arrange them?",
+    "legal": "Are there legal or compliance requirements we should know about (for example privacy policy, tax rules)?",
+    "maintenance_support": "Who will maintain it after launch, and do you want ongoing support?",
+    "definition_of_done": "How will you decide the project is finished and ready to accept?",
+    "responsibilities": "Who is responsible for what, such as approvals, content and feedback?",
+}
+
+# Questions whose answers change scope/price the most go first within a priority tier.
+_DIMENSION_IMPACT: tuple[str, ...] = (
+    "budget", "timeline", "features", "payments", "pages_screens", "users_roles",
+    "integrations", "platform_devices", "content_ownership", "hosting_domain",
+    "business_goal", "tech_constraints", "definition_of_done", "responsibilities",
+    "ui_ux_style", "security_privacy", "performance", "legal", "accessibility",
+    "maintenance_support",
+)
+_IMPACT_RANK = {d: i for i, d in enumerate(_DIMENSION_IMPACT)}
+
+
+def _clean(text: str) -> str:
+    return text.strip().rstrip(".?! ")
+
+
+def _fallback_question(f: Finding) -> str:
+    """Deterministic, client-safe question text for a finding."""
+    if f.status == "conflicting":
+        return (
+            f"We noticed two statements that seem to conflict ({_clean(f.statement)}). "
+            "Which one should we follow?"
+        )
+    if f.status == "unclear":
+        detail = f" ({_clean(f.note)})" if f.note else ""
+        return f"Could you tell us more about \u201c{f.quotes[0].text}\u201d{detail}?"
+    return DIMENSION_QUESTIONS.get(
+        f.dimension, f"Could you share your preference on this: {_clean(f.statement)}?"
+    )
 
 def build_questions_from_open_items(
     findings: list[Finding],
@@ -440,47 +496,63 @@ def build_questions_from_open_items(
     question_overrides: dict[str, str] | None = None,
     existing_questions: list[QuestionItem] | None = None,
 ) -> list[QuestionItem]:
-    """Build one plain-English question per open finding + included baseline recommendations."""
+    """Build a de-duplicated, impact-ranked question list.
+
+    - One question per topic: a baseline (KB) question replaces an unspecific "missing"
+      finding question in the same dimension, keeping the higher priority.
+    - Only the top FIRST_ROUND_QUESTION_LIMIT *new* questions are pre-selected so the first
+      message to the client is short; the rest stay available to tick.
+    - Questions already present (user-edited or user-toggled) are carried over untouched.
+    """
     prev_by_finding = {
-        q.source_finding_id: q
-        for q in (existing_questions or [])
-        if q.source_finding_id
+        q.source_finding_id: q for q in (existing_questions or []) if q.source_finding_id
     }
-    prev_by_kb = {
-        q.source_kb_id: q
-        for q in (existing_questions or [])
-        if q.source_kb_id
-    }
+    prev_by_kb = {q.source_kb_id: q for q in (existing_questions or []) if q.source_kb_id}
     overrides = question_overrides or {}
 
-    questions: list[QuestionItem] = []
-    for f in findings:
-        if f.status == "confirmed" or f.resolution.state != "open":
-            continue
+    open_findings = [
+        f for f in findings if f.status != "confirmed" and f.resolution.state == "open"
+    ]
+    finding_kb_ids = {f.kb_id for f in open_findings if f.kb_id}
+    baseline_recs = [
+        r
+        for r in recommended
+        if not r.dismissed and r.included_in_questions and r.kb_id not in finding_kb_ids
+    ]
+    baseline_dims = {r.dimension for r in baseline_recs}
 
+    questions: list[QuestionItem] = []
+    carried_ids: set[str] = set()
+    dropped_priority_by_dim: dict[str, PriorityLevel] = {}
+    seen_missing_dims: set[str] = set()
+
+    for f in open_findings:
         prev = prev_by_finding.get(f.id)
         if prev is not None:
-            questions.append(
-                prev.model_copy(
-                    update={
-                        "priority": f.priority or prev.priority,
-                        "quotes": [q.text for q in f.quotes],
-                    }
-                )
+            carried = prev.model_copy(
+                update={
+                    "priority": f.priority or prev.priority,
+                    "quotes": [q.text for q in f.quotes],
+                }
             )
+            questions.append(carried)
+            carried_ids.add(carried.id)
             continue
 
-        q_text = overrides.get(f.id)
-        if not q_text:
-            if f.status == "conflicting":
-                q_text = f"Could you clarify how to resolve this contradiction: {f.statement}?"
-            elif f.status == "unclear":
-                detail = f" ({f.note})" if f.note else ""
-                q_text = f"Could you specify exact details for \"{f.quotes[0].text}\"{detail}?"
-            else:
-                q_text = f"What is your requirement regarding: {f.statement}?"
-
         prio: PriorityLevel = f.priority or "important"
+        if f.status == "missing":
+            # Same-topic duplicates: the baseline question (or an earlier missing item) wins.
+            if f.kb_id is None and (
+                f.dimension in baseline_dims or f.dimension in seen_missing_dims
+            ):
+                best = dropped_priority_by_dim.get(f.dimension)
+                if best is None or PRIORITY_RANK[prio] < PRIORITY_RANK[best]:
+                    dropped_priority_by_dim[f.dimension] = prio
+                continue
+            seen_missing_dims.add(f.dimension)
+
+        q_text = overrides.get(f.id) or _fallback_question(f)
+
         questions.append(
             QuestionItem(
                 id=f"q_{f.id}",
@@ -491,37 +563,55 @@ def build_questions_from_open_items(
                 source_finding_id=f.id,
                 source_kb_id=f.kb_id,
                 quotes=[q.text for q in f.quotes],
-                included=True,
+                included=False,
                 from_baseline=False,
             )
         )
 
-    # Include unmentioned baseline recommendations when marked included_in_questions
-    seen_kb = {q.source_kb_id for q in questions if q.source_kb_id}
-    for rec in recommended:
-        if rec.dismissed or not rec.included_in_questions or rec.kb_id in seen_kb:
-            continue
+    for rec in baseline_recs:
         prev = prev_by_kb.get(rec.kb_id)
         if prev is not None:
             questions.append(prev)
+            carried_ids.add(prev.id)
             continue
+        prio = rec.priority
+        inherited = dropped_priority_by_dim.get(rec.dimension)
+        if inherited is not None and PRIORITY_RANK[inherited] < PRIORITY_RANK[prio]:
+            prio = inherited
         questions.append(
             QuestionItem(
                 id=f"q_kb_{rec.kb_id}",
-                priority=rec.priority,
+                priority=prio,
                 dimension=rec.dimension,
                 area=rec.area,
                 question=rec.question,
                 source_kb_id=rec.kb_id,
                 quotes=[],
-                included=True,
+                included=False,
                 from_baseline=True,
             )
         )
 
-    questions.sort(key=lambda q: (PRIORITY_RANK[q.priority], q.from_baseline, q.area))
-    return questions
+    questions.sort(
+        key=lambda q: (
+            PRIORITY_RANK[q.priority],
+            _IMPACT_RANK.get(q.dimension, len(_IMPACT_RANK)),
+            q.from_baseline,
+            q.area,
+        )
+    )
 
+    included_so_far = sum(1 for q in questions if q.id in carried_ids and q.included)
+    result: list[QuestionItem] = []
+    for q in questions:
+        if q.id in carried_ids:
+            result.append(q)
+            continue
+        select = included_so_far < FIRST_ROUND_QUESTION_LIMIT
+        if select:
+            included_so_far += 1
+        result.append(q.model_copy(update={"included": select}))
+    return result
 
 def build_dev_flow(
     classification: ClassificationSummary,
