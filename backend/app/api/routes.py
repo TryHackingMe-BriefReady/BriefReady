@@ -1,6 +1,5 @@
 """FastAPI routes for BriefReady analyses, categories, progress, and health."""
-
-from __future__ import annotations
+from app.core.evidence_check import assess_evidence
 
 import asyncio
 import json
@@ -382,8 +381,15 @@ def patch_analysis(
                 continue
             updates: dict = {}
             if p.statement is not None and p.statement.strip():
-                updates["statement"] = p.statement.strip()
+                new_statement = p.statement.strip()
+                updates["statement"] = new_statement
                 updates["edited_by_user"] = True
+                if f.status in ("confirmed", "conflicting"):
+                    # Re-check support so fixing flagged wording clears the review badge.
+                    flags = assess_evidence(new_statement, [q.text for q in f.quotes])
+                    updates["evidence_flags"] = flags
+                    updates["evidence_strength"] = "review" if flags else "strong"
+
             if p.note is not None:
                 updates["note"] = p.note
                 updates["edited_by_user"] = True

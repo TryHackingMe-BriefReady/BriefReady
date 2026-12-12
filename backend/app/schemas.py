@@ -25,6 +25,7 @@ class Quote(BaseModel):
     start: int = Field(default=-1)
     end: int = Field(default=-1)
     verified: bool = Field(default=False)
+    match: Literal["exact", "folded"] = "exact"
 
     @model_validator(mode="after")
     def _validate_verified_offsets(self) -> "Quote":
@@ -64,7 +65,9 @@ class Finding(BaseModel):
     resolution: Resolution = Field(default_factory=Resolution)
     kb_id: str | None = None
     edited_by_user: bool = False
-
+    evidence_strength: Literal["strong", "review"] = "strong"
+    evidence_flags: list[str] = Field(default_factory=list)
+    
     @model_validator(mode="after")
     def _validate_evidence_rules(self) -> "Finding":
         if self.status == "missing":
