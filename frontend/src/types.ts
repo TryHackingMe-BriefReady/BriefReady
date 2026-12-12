@@ -212,6 +212,8 @@ export interface AnalysisResponse {
   readiness: ReadinessSignal;
   coverage: AreaCoverage[];
   dev_flow: DevFlowGraph;
+  notices?: string[];
+  source?: "llm" | "cache";
   quotes_verified_count: number;
   quotes_total_count: number;
   notices?: string[];

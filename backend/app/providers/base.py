@@ -16,6 +16,7 @@ class LLMProviderError(RuntimeError):
     """Base error raised when an LLM step cannot complete."""
 
 
+
 class LLMQuotaError(LLMProviderError):
     """Daily provider quota exhausted: retrying now cannot succeed."""
 

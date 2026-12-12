@@ -17,7 +17,7 @@ def api_client(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     monkeypatch.setenv("MAX_DAILY_ANALYSES", "0")
     monkeypatch.setenv("RATE_LIMIT_PER_10MIN", "0")
-    monkeypatch.setenv("CACHE_TTL_DAYS", "0")
+    monkeypatch.setenv("CACHE_TTL_DAYS", "0")   
     get_settings.cache_clear()
 
     import app.database as db_mod

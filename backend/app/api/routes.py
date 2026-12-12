@@ -1,6 +1,5 @@
 """FastAPI routes for BriefReady analyses, categories, progress, and health."""
-
-from __future__ import annotations
+from app.core.evidence_check import assess_evidence
 
 import asyncio
 import json
@@ -13,6 +12,13 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.guards import (
+    check_daily_capacity,
+    check_rate_limit,
+    client_ip,
+    expire_if_stale,
+)
+from app.core.result_cache import delete_cached, get_cached_result, store_result
 from app.config import get_settings
 from app.core.derived_signals import (
     build_brief_sections,
@@ -190,6 +196,7 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
     )
 
 
+
 def _fail_job(db: Session, analysis_id: str, stage: str, message: str) -> None:
     db.rollback()
     row = db.get(AnalysisORM, analysis_id)
@@ -198,7 +205,6 @@ def _fail_job(db: Session, analysis_id: str, stage: str, message: str) -> None:
         row.pipeline_stage = stage
         row.error_message = message
         db.commit()
-
 
 def _execute_pipeline_job(analysis_id: str) -> None:
     """Background execution helper updating real stage progress in SQLite."""
@@ -225,6 +231,15 @@ def _execute_pipeline_job(analysis_id: str) -> None:
         _fail_job(db, analysis_id, "timeout", str(exc))
     except LLMQuotaError as exc:
         _fail_job(db, analysis_id, "quota", str(exc))
+    except (LLMProviderError, ValueError) as exc:
+        _fail_job(db, analysis_id, "error", str(exc))
+    except Exception:  # never leave a job stuck in "running"
+        _fail_job(
+            db,
+            analysis_id,
+            "error",
+            "Unexpected server error while analysing. Please press Retry.",
+        )
     except (LLMProviderError, ValueError) as exc:
         _fail_job(db, analysis_id, "error", str(exc))
     except Exception:
@@ -354,7 +369,6 @@ def create_analysis(
     # 2) Free-tier protection before any LLM call is made
     check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
     check_daily_capacity(db, settings.max_daily_analyses)
-
     analysis_id = str(uuid4())
     row = AnalysisORM(
         id=analysis_id,
@@ -524,6 +538,7 @@ def patch_analysis(
                     flags = assess_evidence(new_statement, [q.text for q in f.quotes])
                     updates["evidence_flags"] = flags
                     updates["evidence_strength"] = "review" if flags else "strong"
+
             if p.note is not None:
                 updates["note"] = p.note
                 updates["edited_by_user"] = True

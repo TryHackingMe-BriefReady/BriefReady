@@ -48,6 +48,7 @@ import type {
   QuestionItem,
 } from "./types";
 
+const LAST_ANALYSIS_KEY = "briefready:lastAnalysisId";
 const MAX_CHARS = 5000;
 const LAST_ANALYSIS_KEY = "briefready:lastAnalysisId";
 
@@ -120,48 +121,10 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2600);
   };
 
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    try {
-      window.localStorage.setItem("briefready-theme", theme);
-    } catch {
-      // ignore storage failure
-    }
-  }, [theme]);
-
-  useEffect(() => {
-    if (!showDeleteConfirm) return;
-    const prevFocused = document.activeElement as HTMLElement | null;
-    deleteCancelBtnRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setShowDeleteConfirm(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      prevFocused?.focus();
-    };
-  }, [showDeleteConfirm]);
-
-  useEffect(() => {
-    if (!showPrivacyModal) return;
-    const prevFocused = document.activeElement as HTMLElement | null;
-    privacyCloseBtnRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setShowPrivacyModal(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      prevFocused?.focus();
-    };
-  }, [showPrivacyModal]);
+  const [serverState, setServerState] = useState<"checking" | "waking" | "ready" | "down">(
+    "checking"
+  );
+  const restoredRef = useRef(false);
 
   // Free-tier hosts sleep when idle: wake the API, tell the user while it boots,
   // then resume the last workspace (URL hash first, then this browser's storage).
@@ -175,14 +138,10 @@ export function App() {
         setServerState("ready");
         fetchCategories()
           .then(setCategories)
-          .catch(() => {
-            // Non-fatal on initial load; health banner or retry covers API outage
-          });
+          .catch(() => {});
         if (restoredRef.current) return;
         restoredRef.current = true;
-        const fromHash = /^#a=([0-9a-f-]{36})$/i.exec(
-          window.location.hash
-        )?.[1];
+        const fromHash = /^#a=([0-9a-f-]{36})$/i.exec(window.location.hash)?.[1];
         let stored: string | null = null;
         try {
           stored = window.localStorage.getItem(LAST_ANALYSIS_KEY);
@@ -577,7 +536,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200"
+          className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-950"
         >
           <div className="mx-auto max-w-7xl">
             {serverState === "waking"
@@ -939,7 +898,7 @@ export function App() {
             {analysis.notices && analysis.notices.length > 0 && (
               <div
                 role="status"
-                className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
               >
                 <strong className="font-semibold">Reduced-quality mode: </strong>
                 {analysis.notices.join(" ")}
@@ -948,7 +907,7 @@ export function App() {
             {analysis.source === "cache" && (
               <div
                 role="status"
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600"
               >
                 Loaded instantly from a saved result of an identical request (no AI quota
                 used). Your edits are private to this copy.

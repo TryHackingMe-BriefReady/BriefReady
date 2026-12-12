@@ -12,6 +12,8 @@ from app.api.routes import router as api_router
 from app.config import get_settings
 from app.core.guards import purge_old_failed, sweep_stale_jobs
 from app.database import init_db
+from app.core.guards import purge_old_failed, sweep_stale_jobs
+from app import database
 
 
 @asynccontextmanager

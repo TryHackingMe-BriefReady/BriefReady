@@ -135,6 +135,7 @@ export const ProvenanceBadge: React.FC<{ provenance: ProvenanceType }> = ({
   );
 };
 
+
 export function evidenceFlagLabel(flag: string): string {
   const [kind, value] = flag.split(":");
   if (kind === "ungrounded_number" || kind === "ungrounded_term") {

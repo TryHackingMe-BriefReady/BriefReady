@@ -324,6 +324,13 @@ export const AuditTab: React.FC<AuditTabProps> = ({
               <p className="mt-1 text-xs text-slate-600">{f.note}</p>
             )}
           </div>
+                  )}
+
+        {f.evidence_flags && f.evidence_flags.length > 0 && (
+          <p className="mt-1.5 text-xs text-amber-800" role="note">
+            Check wording: {f.evidence_flags.map(evidenceFlagLabel).join("; ")}. Edit
+            the statement so it says no more than the client wrote.
+          </p>
         )}
 
         {f.quotes.length > 0 && (

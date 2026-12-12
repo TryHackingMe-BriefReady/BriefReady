@@ -43,7 +43,7 @@ engine = build_engine()
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 
 
-# Safe additive migrations (no Alembic needed): column -> DDL.
+# Safe additive migrations (no Alembic needed for the hackathon): column -> DDL.
 _ADDITIVE_COLUMNS: dict[str, str] = {
     "dev_flow": "JSON NOT NULL DEFAULT '{}'",
     "notices": "JSON NOT NULL DEFAULT '[]'",
@@ -66,7 +66,6 @@ def init_db(target_engine=None) -> None:
             if name not in cols:
                 with eng.begin() as conn:
                     conn.execute(text(f"ALTER TABLE analyses ADD COLUMN {name} {ddl}"))
-
 
 def get_db() -> Generator[Session, None, None]:
     """FastAPI dependency yielding a database session."""
