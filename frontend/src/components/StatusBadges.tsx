@@ -134,3 +134,27 @@ export const ProvenanceBadge: React.FC<{ provenance: ProvenanceType }> = ({
     </span>
   );
 };
+
+
+export function evidenceFlagLabel(flag: string): string {
+  const [kind, value] = flag.split(":");
+  if (kind === "ungrounded_number" || kind === "ungrounded_term") {
+    return `\u201c${value}\u201d is not in the quoted text`;
+  }
+  if (kind === "low_overlap") return "Quote shares few words with this statement";
+  if (kind === "short_quote") return "Quote is very short for this claim";
+  return "Evidence needs review";
+}
+
+/** Shown when the statement says more than its quote does (never changes the status). */
+export const EvidenceBadge: React.FC<{ flags?: string[] }> = ({ flags }) => {
+  if (!flags || flags.length === 0) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
+      title={flags.map(evidenceFlagLabel).join("\n")}
+    >
+      <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Check wording
+    </span>
+  );
+};

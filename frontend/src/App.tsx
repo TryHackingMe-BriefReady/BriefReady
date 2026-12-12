@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ClipboardList,
@@ -19,6 +19,7 @@ import {
   getAnalysis,
   getProgress,
   patchAnalysis,
+  warmUpServer,
 } from "./api";
 import { AuditTab } from "./components/AuditTab";
 import { BriefTab } from "./components/BriefTab";
@@ -38,6 +39,7 @@ import type {
   QuestionItem,
 } from "./types";
 
+const LAST_ANALYSIS_KEY = "briefready:lastAnalysisId";
 const MAX_CHARS = 5000;
 
 const STAGE_LABELS: Record<string, string> = {
@@ -73,13 +75,68 @@ export function App() {
   const [flashFindingId, setFlashFindingId] = useState<string | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
+  const [serverState, setServerState] = useState<"checking" | "waking" | "ready" | "down">(
+    "checking"
+  );
+  const restoredRef = useRef(false);
+
+  // Free-tier hosts sleep when idle: wake the API, tell the user while it boots,
+  // then resume the last workspace (URL hash first, then this browser's storage).
   useEffect(() => {
-    fetchCategories()
-      .then(setCategories)
-      .catch(() => {
-        // Non-fatal on initial load; health banner or retry covers API outage
-      });
+    const wakeTimer = window.setTimeout(
+      () => setServerState((s) => (s === "checking" ? "waking" : s)),
+      2500
+    );
+    warmUpServer()
+      .then(async () => {
+        setServerState("ready");
+        fetchCategories()
+          .then(setCategories)
+          .catch(() => {});
+        if (restoredRef.current) return;
+        restoredRef.current = true;
+        const fromHash = /^#a=([0-9a-f-]{36})$/i.exec(window.location.hash)?.[1];
+        let stored: string | null = null;
+        try {
+          stored = window.localStorage.getItem(LAST_ANALYSIS_KEY);
+        } catch {
+          stored = null;
+        }
+        const id = fromHash || stored;
+        if (!id) return;
+        try {
+          const restored = await getAnalysis(id);
+          if (restored.pipeline_status === "completed") {
+            setAnalysis(restored);
+            setInputText(restored.original_text);
+          }
+        } catch {
+          try {
+            window.localStorage.removeItem(LAST_ANALYSIS_KEY);
+          } catch {
+            // storage unavailable: nothing to clean up
+          }
+        }
+      })
+      .catch(() => setServerState("down"))
+      .finally(() => window.clearTimeout(wakeTimer));
+    return () => window.clearTimeout(wakeTimer);
   }, []);
+
+  // Keep the current analysis id in the URL and storage so a refresh never loses work.
+  useEffect(() => {
+    try {
+      if (analysis) {
+        window.localStorage.setItem(LAST_ANALYSIS_KEY, analysis.id);
+        window.history.replaceState(null, "", `#a=${analysis.id}`);
+      } else if (restoredRef.current) {
+        window.localStorage.removeItem(LAST_ANALYSIS_KEY);
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    } catch {
+      // storage/history unavailable (private mode): the app still works without resume
+    }
+  }, [analysis?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const runAnalysisForText = async (textToAnalyze: string) => {
     if (!textToAnalyze.trim()) {
@@ -304,6 +361,20 @@ export function App() {
           </button>
         </div>
       </div>
+
+      {(serverState === "waking" || serverState === "down") && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-950"
+        >
+          <div className="mx-auto max-w-7xl">
+            {serverState === "waking"
+              ? "Waking up the free-tier server - this can take up to a minute the first time. You can keep typing."
+              : "Cannot reach the server right now. Please refresh in a minute; your saved analysis will reopen automatically."}
+          </div>
+        </div>
+      )}
 
       {/* App Header */}
       <header className="border-b border-slate-200 bg-white">
@@ -557,6 +628,25 @@ export function App() {
               </button>
             </div>
 
+            {analysis.notices && analysis.notices.length > 0 && (
+              <div
+                role="status"
+                className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+              >
+                <strong className="font-semibold">Reduced-quality mode: </strong>
+                {analysis.notices.join(" ")}
+              </div>
+            )}
+            {analysis.source === "cache" && (
+              <div
+                role="status"
+                className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600"
+              >
+                Loaded instantly from a saved result of an identical request (no AI quota
+                used). Your edits are private to this copy.
+              </div>
+            )}
+
             <div
               className={`grid gap-6 ${
                 workspaceView === "diagram" ? "lg:grid-cols-12" : "lg:grid-cols-12"
@@ -776,14 +866,26 @@ export function App() {
             <ul className="mt-3 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-slate-700">
               <li>
                 Pasted project requests are stored in the app database solely so you
-                can review, edit, and resume your brief.
+                can review, edit, and resume your brief (the last one reopens in this
+                browser).
+              </li>
+              <li>
+                <strong>Your request text is sent to Google's Gemini API</strong> to
+                produce the analysis. Do not paste confidential data you are not allowed
+                to share.
+              </li>
+              <li>
+                Identical requests may be answered from a temporary saved result (up to
+                14 days) to save AI quota. Deleting your analysis also deletes that copy.
+                Failed analyses are removed automatically after a day.
               </li>
               <li>
                 LLM API keys remain strictly on the backend server and are never
                 exposed to the browser.
               </li>
               <li>
-                No third-party integrations or external syncing are enabled.
+                No email, chat or file integrations are enabled, and nothing is ever
+                sent to your client automatically.
               </li>
               <li>
                 Click <strong>Delete My Data</strong> at any time to permanently

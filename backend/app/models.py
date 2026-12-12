@@ -60,6 +60,10 @@ class AnalysisORM(Base):
     brief: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     warnings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     dev_flow: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Degraded-mode notices (e.g. AI wording step unavailable) and result provenance
+    notices: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="llm")
+
 
     # Quote verification summary counters
     quotes_verified_count: Mapped[int] = mapped_column(
@@ -74,4 +78,15 @@ class AnalysisORM(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+class PipelineCacheORM(Base):
+    """Cache of fresh pipeline results keyed by the exact request text (saves LLM quota)."""
+
+    __tablename__ = "pipeline_cache"
+
+    text_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
     )

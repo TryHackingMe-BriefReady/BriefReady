@@ -12,6 +12,7 @@ export interface Quote {
   start: number;
   end: number;
   verified: boolean;
+  match?: "exact" | "folded";
 }
 
 export interface Resolution {
@@ -32,6 +33,8 @@ export interface Finding {
   resolution: Resolution;
   kb_id?: string | null;
   edited_by_user: boolean;
+  evidence_strength?: "strong" | "review";
+  evidence_flags?: string[];
 }
 
 export interface RecommendedItem {
@@ -207,6 +210,8 @@ export interface AnalysisResponse {
   readiness: ReadinessSignal;
   coverage: AreaCoverage[];
   dev_flow: DevFlowGraph;
+  notices?: string[];
+  source?: "llm" | "cache";
   quotes_verified_count: number;
   quotes_total_count: number;
   created_at: string;

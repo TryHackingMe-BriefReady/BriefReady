@@ -1,6 +1,7 @@
 """Google Gemini provider using the official google-genai SDK."""
 
 from __future__ import annotations
+import os
 
 import threading
 import time
@@ -8,12 +9,21 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
-from app.providers.base import LLMProvider, LLMProviderError, LLMTimeoutError
+from app.providers.base import (
+    LLMProvider,
+    LLMProviderError,
+    LLMQuotaError,
+    LLMTimeoutError,
+)
 
 T = TypeVar("T", bound=BaseModel)
 
 FALLBACK_FLASH_MODEL = "gemini-3.5-flash-lite"
-SECONDARY_FLASH_MODEL = "gemini-3.8-flash"
+# Sibling model used for 503 retries. Larger "flash" models have much smaller free-tier daily
+# quotas than flash-lite; set LLM_SECONDARY_MODEL="" to retry on the primary model only.
+SECONDARY_FLASH_MODEL = (
+    os.getenv("LLM_SECONDARY_MODEL", "gemini-3.8-flash").strip() or FALLBACK_FLASH_MODEL
+)
 
 
 def strip_unsupported_gemini_schema_keys(node: Any) -> Any:
@@ -150,6 +160,15 @@ class GeminiLLMProvider(LLMProvider):
                 if "timeout" in low_msg or "timed out" in low_msg:
                     raise LLMTimeoutError(
                         f"Gemini request timed out during '{step_name}': {msg}"
+                    ) from root_exc
+                # Per-DAY free-tier quota: waiting seconds cannot help, so fail fast with a
+                # friendly message instead of burning the request timeout on retries.
+                compact = low_msg.replace(" ", "").replace("_", "")
+                if ("429" in msg or "resource_exhausted" in low_msg) and "perday" in compact:
+                    raise LLMQuotaError(
+                        "The AI service's daily free quota for this demo is used up "
+                        "(it resets at midnight Pacific time). Sample requests still load "
+                        "instantly, or please try again later."
                     ) from root_exc
 
                 # If deprecated model returns 404, fall back once to current Free Tier Flash-Lite

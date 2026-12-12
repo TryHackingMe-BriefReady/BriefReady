@@ -20,7 +20,13 @@ import type {
   PriorityLevel,
   RecommendedItem,
 } from "../types";
-import { PriorityBadge, ResolutionBadge, StatusBadge } from "./StatusBadges";
+import {
+  EvidenceBadge,
+  PriorityBadge,
+  ResolutionBadge,
+  StatusBadge,
+  evidenceFlagLabel,
+} from "./StatusBadges";
 
 interface AuditTabProps {
   findings: Finding[];
@@ -204,6 +210,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <StatusBadge status={f.status} />
             {f.status !== "confirmed" && <PriorityBadge priority={f.priority} />}
             <ResolutionBadge state={f.resolution.state} />
+            <EvidenceBadge flags={f.evidence_flags} />
             <span className="text-xs font-medium text-slate-500">
               {f.area} · {f.dimension.replace(/_/g, " ")}
             </span>
@@ -289,6 +296,13 @@ export const AuditTab: React.FC<AuditTabProps> = ({
               <p className="mt-1 text-xs text-slate-600">{f.note}</p>
             )}
           </div>
+                  )}
+
+        {f.evidence_flags && f.evidence_flags.length > 0 && (
+          <p className="mt-1.5 text-xs text-amber-800" role="note">
+            Check wording: {f.evidence_flags.map(evidenceFlagLabel).join("; ")}. Edit
+            the statement so it says no more than the client wrote.
+          </p>
         )}
 
         {f.quotes.length > 0 && (

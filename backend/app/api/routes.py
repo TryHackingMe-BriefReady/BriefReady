@@ -1,6 +1,5 @@
 """FastAPI routes for BriefReady analyses, categories, progress, and health."""
-
-from __future__ import annotations
+from app.core.evidence_check import assess_evidence
 
 import asyncio
 import json
@@ -12,6 +11,13 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.guards import (
+    check_daily_capacity,
+    check_rate_limit,
+    client_ip,
+    expire_if_stale,
+)
+from app.core.result_cache import delete_cached, get_cached_result, store_result
 from app.config import get_settings
 from app.core.derived_signals import (
     build_brief_sections,
@@ -33,7 +39,7 @@ from app.core.priority_engine import assign_priorities
 from app.database import SessionLocal, get_db
 from app.models import AnalysisORM
 from app.pipeline.orchestrator import BriefReadyPipeline, PipelineResult
-from app.providers.base import LLMProviderError, LLMTimeoutError
+from app.providers.base import LLMProviderError, LLMQuotaError, LLMTimeoutError
 from app.providers.factory import get_llm_provider
 from app.schemas import (
     AnalysisCreateRequest,
@@ -95,6 +101,7 @@ def _apply_result_to_orm(row: AnalysisORM, result: PipelineResult) -> None:
     row.brief = result.brief.model_dump(mode="json")
     row.dev_flow = result.dev_flow.model_dump(mode="json")
     row.warnings = [w.model_dump(mode="json") for w in result.warnings]
+    row.notices = list(result.notices)
     row.quotes_verified_count = result.quotes_verified_count
     row.quotes_total_count = result.quotes_total_count
     row.pipeline_status = "completed"
@@ -159,12 +166,24 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
         readiness=compute_readiness(findings),
         coverage=compute_coverage(findings),
         dev_flow=dev_flow,
+        notices=list(row.notices or []),
+        source=row.source or "llm",
         quotes_verified_count=row.quotes_verified_count,
         quotes_total_count=row.quotes_total_count,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
 
+
+
+def _fail_job(db: Session, analysis_id: str, stage: str, message: str) -> None:
+    db.rollback()
+    row = db.get(AnalysisORM, analysis_id)
+    if row:
+        row.pipeline_status = "failed"
+        row.pipeline_stage = stage
+        row.error_message = message
+        db.commit()
 
 def _execute_pipeline_job(analysis_id: str) -> None:
     """Background execution helper updating real stage progress in SQLite."""
@@ -186,13 +205,20 @@ def _execute_pipeline_job(analysis_id: str) -> None:
         result = pipeline.run(row.original_text, progress_cb=on_progress)
         _apply_result_to_orm(row, result)
         db.commit()
+        store_result(db, row.original_text, result, settings.cache_ttl_days)
     except LLMTimeoutError as exc:
-        row = db.get(AnalysisORM, analysis_id)
-        if row:
-            row.pipeline_status = "failed"
-            row.pipeline_stage = "timeout"
-            row.error_message = str(exc)
-            db.commit()
+        _fail_job(db, analysis_id, "timeout", str(exc))
+    except LLMQuotaError as exc:
+        _fail_job(db, analysis_id, "quota", str(exc))
+    except (LLMProviderError, ValueError) as exc:
+        _fail_job(db, analysis_id, "error", str(exc))
+    except Exception:  # never leave a job stuck in "running"
+        _fail_job(
+            db,
+            analysis_id,
+            "error",
+            "Unexpected server error while analysing. Please press Retry.",
+        )
     except (LLMProviderError, ValueError) as exc:
         row = db.get(AnalysisORM, analysis_id)
         if row:
@@ -230,9 +256,30 @@ def get_categories() -> list[CategoryInfo]:
 def create_analysis(
     payload: AnalysisCreateRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     background: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> AnalysisResponse:
+    settings = get_settings()
+
+    # 1) Identical request already analysed: answer instantly, spending no LLM quota.
+    cached = get_cached_result(db, payload.original_text, settings.cache_ttl_days)
+    if cached is not None:
+        cached_row = AnalysisORM(
+            id=str(uuid4()),
+            original_text=payload.original_text,
+            source="cache",
+            brief=_empty_brief(),
+        )
+        _apply_result_to_orm(cached_row, cached)
+        db.add(cached_row)
+        db.commit()
+        db.refresh(cached_row)
+        return _orm_to_response(cached_row)
+
+    # 2) Free-tier protection before any LLM call is made
+    check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
+    check_daily_capacity(db, settings.max_daily_analyses)
     analysis_id = str(uuid4())
     row = AnalysisORM(
         id=analysis_id,
@@ -251,7 +298,6 @@ def create_analysis(
         background_tasks.add_task(_execute_pipeline_job, analysis_id)
         return _orm_to_response(row)
 
-    settings = get_settings()
     try:
         provider = get_llm_provider(settings)
         pipeline = BriefReadyPipeline(provider=provider, settings=settings)
@@ -264,8 +310,17 @@ def create_analysis(
         result = pipeline.run(row.original_text, progress_cb=on_progress)
         _apply_result_to_orm(row, result)
         db.commit()
+        store_result(db, row.original_text, result, settings.cache_ttl_days)
         db.refresh(row)
         return _orm_to_response(row)
+    except LLMQuotaError as exc:
+        row.pipeline_status = "failed"
+        row.pipeline_stage = "quota"
+        row.error_message = str(exc)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+        ) from exc
     except LLMTimeoutError as exc:
         row.pipeline_status = "failed"
         row.pipeline_stage = "timeout"
@@ -291,6 +346,8 @@ def get_analysis(analysis_id: str, db: Session = Depends(get_db)) -> AnalysisRes
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    if expire_if_stale(row, get_settings().stale_job_minutes):
+        db.commit()
     return _orm_to_response(row)
 
 
@@ -304,6 +361,8 @@ async def get_analysis_progress(
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    if expire_if_stale(row, get_settings().stale_job_minutes):
+        db.commit()
 
     wants_sse = stream or "text/event-stream" in request.headers.get("accept", "")
     if not wants_sse:
@@ -382,8 +441,15 @@ def patch_analysis(
                 continue
             updates: dict = {}
             if p.statement is not None and p.statement.strip():
-                updates["statement"] = p.statement.strip()
+                new_statement = p.statement.strip()
+                updates["statement"] = new_statement
                 updates["edited_by_user"] = True
+                if f.status in ("confirmed", "conflicting"):
+                    # Re-check support so fixing flagged wording clears the review badge.
+                    flags = assess_evidence(new_statement, [q.text for q in f.quotes])
+                    updates["evidence_flags"] = flags
+                    updates["evidence_strength"] = "review" if flags else "strong"
+
             if p.note is not None:
                 updates["note"] = p.note
                 updates["edited_by_user"] = True
@@ -505,8 +571,10 @@ def delete_analysis(analysis_id: str, db: Session = Depends(get_db)) -> dict:
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    original_text = row.original_text
     db.delete(row)
     db.commit()
+    delete_cached(db, original_text)  # privacy: no derived copy survives deletion
     return {"deleted": True, "id": analysis_id}
 
 

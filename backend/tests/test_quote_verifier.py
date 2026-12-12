@@ -102,7 +102,12 @@ def test_failed_quote_drops_finding_when_zero_verify() -> None:
     findings, warnings, verified_cnt, total_cnt = verify_finding_quotes(
         original, candidates
     )
-    assert findings == []
+    # The unverifiable claim is never shown as a requirement, but the topic is kept
+    # as an open (Missing) item so nothing silently disappears.
+    assert len(findings) == 1
+    assert findings[0].status == "missing"
+    assert findings[0].quotes == []
+    assert findings[0].statement.startswith("Unverified:")
     assert verified_cnt == 0
     assert total_cnt == 1
     assert len(warnings) == 1
