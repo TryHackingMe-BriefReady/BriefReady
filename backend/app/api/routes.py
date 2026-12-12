@@ -175,6 +175,16 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
     )
 
 
+
+def _fail_job(db: Session, analysis_id: str, stage: str, message: str) -> None:
+    db.rollback()
+    row = db.get(AnalysisORM, analysis_id)
+    if row:
+        row.pipeline_status = "failed"
+        row.pipeline_stage = stage
+        row.error_message = message
+        db.commit()
+
 def _execute_pipeline_job(analysis_id: str) -> None:
     """Background execution helper updating real stage progress in SQLite."""
     db = SessionLocal()
@@ -195,13 +205,20 @@ def _execute_pipeline_job(analysis_id: str) -> None:
         result = pipeline.run(row.original_text, progress_cb=on_progress)
         _apply_result_to_orm(row, result)
         db.commit()
+        store_result(db, row.original_text, result, settings.cache_ttl_days)
     except LLMTimeoutError as exc:
-        row = db.get(AnalysisORM, analysis_id)
-        if row:
-            row.pipeline_status = "failed"
-            row.pipeline_stage = "timeout"
-            row.error_message = str(exc)
-            db.commit()
+        _fail_job(db, analysis_id, "timeout", str(exc))
+    except LLMQuotaError as exc:
+        _fail_job(db, analysis_id, "quota", str(exc))
+    except (LLMProviderError, ValueError) as exc:
+        _fail_job(db, analysis_id, "error", str(exc))
+    except Exception:  # never leave a job stuck in "running"
+        _fail_job(
+            db,
+            analysis_id,
+            "error",
+            "Unexpected server error while analysing. Please press Retry.",
+        )
     except (LLMProviderError, ValueError) as exc:
         row = db.get(AnalysisORM, analysis_id)
         if row:
@@ -329,6 +346,8 @@ def get_analysis(analysis_id: str, db: Session = Depends(get_db)) -> AnalysisRes
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    if expire_if_stale(row, get_settings().stale_job_minutes):
+        db.commit()
     return _orm_to_response(row)
 
 
@@ -342,6 +361,8 @@ async def get_analysis_progress(
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    if expire_if_stale(row, get_settings().stale_job_minutes):
+        db.commit()
 
     wants_sse = stream or "text/event-stream" in request.headers.get("accept", "")
     if not wants_sse:
