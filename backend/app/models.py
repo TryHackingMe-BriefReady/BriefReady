@@ -60,7 +60,11 @@ class AnalysisORM(Base):
     brief: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     warnings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     dev_flow: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Degraded-mode notices (e.g. AI wording step unavailable) and result provenance
+    notices: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="llm")
 
+    
     # Quote verification summary counters
     quotes_verified_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0

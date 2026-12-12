@@ -67,7 +67,7 @@ class Finding(BaseModel):
     edited_by_user: bool = False
     evidence_strength: Literal["strong", "review"] = "strong"
     evidence_flags: list[str] = Field(default_factory=list)
-    
+
     @model_validator(mode="after")
     def _validate_evidence_rules(self) -> "Finding":
         if self.status == "missing":
@@ -358,6 +358,8 @@ class AnalysisResponse(BaseModel):
     readiness: ReadinessSignal
     coverage: list[AreaCoverage]
     dev_flow: DevFlowGraph = Field(default_factory=DevFlowGraph)
+    notices: list[str] = Field(default_factory=list)
+    source: Literal["llm", "cache"] = "llm"
     quotes_verified_count: int
     quotes_total_count: int
     created_at: datetime

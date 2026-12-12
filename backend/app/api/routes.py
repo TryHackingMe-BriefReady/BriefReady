@@ -94,6 +94,7 @@ def _apply_result_to_orm(row: AnalysisORM, result: PipelineResult) -> None:
     row.brief = result.brief.model_dump(mode="json")
     row.dev_flow = result.dev_flow.model_dump(mode="json")
     row.warnings = [w.model_dump(mode="json") for w in result.warnings]
+    row.notices = list(result.notices)
     row.quotes_verified_count = result.quotes_verified_count
     row.quotes_total_count = result.quotes_total_count
     row.pipeline_status = "completed"
@@ -158,6 +159,8 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
         readiness=compute_readiness(findings),
         coverage=compute_coverage(findings),
         dev_flow=dev_flow,
+        notices=list(row.notices or []),
+        source=row.source or "llm",
         quotes_verified_count=row.quotes_verified_count,
         quotes_total_count=row.quotes_total_count,
         created_at=row.created_at,

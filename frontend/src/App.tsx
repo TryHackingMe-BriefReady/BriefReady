@@ -598,6 +598,24 @@ export function App() {
                     onRegenerateFromBrief={handleRegenerateDevFlow}
                   />
                 </div>
+              {analysis.notices && analysis.notices.length > 0 && (
+              <div
+                role="status"
+                className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+              >
+                <strong className="font-semibold">Reduced-quality mode: </strong>
+                {analysis.notices.join(" ")}
+              </div>
+            )}
+            {analysis.source === "cache" && (
+              <div
+                role="status"
+                className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600"
+              >
+                Loaded instantly from a saved result of an identical request (no AI quota
+                used). Your edits are private to this copy.
+              </div>
+            )}
               ) : (
                 <div
                   className={`space-y-4 lg:col-span-7 ${
