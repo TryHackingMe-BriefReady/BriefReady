@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import uuid4
 
 from app.config import Settings, get_settings
@@ -61,6 +61,7 @@ class PipelineResult:
     warnings: list[VerificationWarning]
     quotes_verified_count: int
     quotes_total_count: int
+    notices: list[str] = field(default_factory=list)
 
 
 def _report(cb: ProgressCallback | None, step: int, stage: str) -> None:
@@ -332,6 +333,7 @@ class BriefReadyPipeline:
             if f.status != "confirmed" and f.resolution.state == "open"
         ]
         question_overrides: dict[str, str] = {}
+        notices: list[str] = []
         if open_findings:
             try:
                 q_sys, q_usr = build_questions_prompts(original_text, open_findings)
@@ -350,6 +352,11 @@ class BriefReadyPipeline:
                 # Fall back to deterministic plain-English question templates so verified
                 # findings from steps 1-7 are preserved even during transient 503/429 spikes.
                 question_overrides = {}
+                notices.append(
+                    "The AI wording step was unavailable (rate limit or timeout), so "
+                    "questions use built-in plain-English templates. Findings and evidence "
+                    "are unaffected; review and edit the questions before sending."
+                )
 
         deliverables = build_deliverables_from_findings(
             prioritised_findings, existing_deliverables=existing_deliverables
@@ -383,4 +390,5 @@ class BriefReadyPipeline:
             warnings=warnings,
             quotes_verified_count=q_verified,
             quotes_total_count=q_total,
+            notices=notices,
         )

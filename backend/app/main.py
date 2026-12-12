@@ -4,17 +4,27 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import database
 from app.api.routes import router as api_router
 from app.config import get_settings
+from app.core.guards import purge_old_failed, sweep_stale_jobs
 from app.database import init_db
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    # Free hosts restart instances at will: never leave interrupted jobs stuck in "running",
+    # and don't keep failed analyses (and their pasted text) around.
+    db = database.SessionLocal()  # resolved at call time (test/engine swaps)
+    try:
+        sweep_stale_jobs(db, get_settings().stale_job_minutes)
+        purge_old_failed(db)
+    finally:
+        db.close()
     yield
 
 
@@ -34,6 +44,16 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        return response
 
     app.include_router(api_router)
     return app

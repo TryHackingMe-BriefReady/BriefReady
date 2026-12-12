@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import io
 
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
 from fpdf import FPDF
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from app.schemas import AnalysisResponse, DevPlanAssessment
+
+MAX_DIAGRAM_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_DIAGRAM_IMAGE_PIXELS = 40_000_000
 
 
 def _pdf_safe(text: str) -> str:
@@ -36,12 +40,40 @@ def _pdf_safe(text: str) -> str:
     return out.encode("latin-1", errors="replace").decode("latin-1")
 
 
+def _validate_image_bytes(img_bytes: bytes) -> tuple[int, int]:
+    """Verify decoded bytes represent a valid, bounded raster image and return (w, h)."""
+    if not img_bytes:
+        raise ValueError("Diagram image payload is empty.")
+    if len(img_bytes) > MAX_DIAGRAM_IMAGE_BYTES:
+        raise ValueError("Diagram image payload exceeds 5 MB limit.")
+    try:
+        with Image.open(io.BytesIO(img_bytes)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(img_bytes)) as img:
+            w, h = img.size
+            if w <= 0 or h <= 0 or (w * h) > MAX_DIAGRAM_IMAGE_PIXELS:
+                raise ValueError("Diagram image dimensions are invalid or too large.")
+            return w, h
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("Diagram image payload is not a valid image.") from exc
+
+
 def decode_base64_image(raw_b64: str | None) -> bytes | None:
-    """Decode base64 (with optional data URL prefix) into raw PNG/image bytes."""
+    """Decode base64 (with optional data URL prefix) into validated image bytes."""
     if not raw_b64:
         return None
     payload = raw_b64.split(",", 1)[1] if "," in raw_b64 else raw_b64
-    return base64.b64decode(payload)
+    payload = payload.strip()
+    if not payload:
+        return None
+    if len(payload) > MAX_DIAGRAM_IMAGE_BYTES * 2:
+        raise ValueError("Diagram image payload exceeds maximum allowed size.")
+    try:
+        decoded = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Invalid base64 diagram image payload.") from exc
+    _validate_image_bytes(decoded)
+    return decoded
 
 
 def assess_dev_plan(analysis: AnalysisResponse) -> DevPlanAssessment:
@@ -84,6 +116,24 @@ def assess_dev_plan(analysis: AnalysisResponse) -> DevPlanAssessment:
         if q.included
     ) or "No open client questions selected."
 
+    unapproved_recs = [
+        r for r in analysis.recommended if not r.dismissed
+    ]
+    out_of_scope_body = brief.out_of_scope_deferred.content
+    if unapproved_recs:
+        rec_lines = "\n".join(
+            f"- [NOT INCLUDED UNLESS APPROVED] {r.label} ({r.area})"
+            for r in unapproved_recs
+        )
+        prefix = (
+            ""
+            if out_of_scope_body.strip() == "None recorded."
+            else f"{out_of_scope_body}\n\n"
+        )
+        out_of_scope_body = (
+            f"{prefix}Suggested Baseline Items Awaiting Client Approval:\n{rec_lines}"
+        )
+
     sections = [
         {"title": "1. Project Overview & Classification", "body": brief.overview.content},
         {"title": "2. Objective & Target Users", "body": f"Objective:\n{brief.objective.content}\n\nUsers & Roles:\n{brief.users_roles.content}"},
@@ -94,7 +144,7 @@ def assess_dev_plan(analysis: AnalysisResponse) -> DevPlanAssessment:
         {"title": "7. Planned Development Sequence", "body": dev_steps},
         {"title": "8. Confirmed Deliverables", "body": brief.deliverables.content},
         {"title": "9. Timeline, Budget & Definition of Done", "body": f"Timeline:\n{brief.timeline.content}\n\nBudget:\n{brief.budget.content}\n\nDefinition of Done:\n{brief.definition_of_done.content}"},
-        {"title": "10. Out of Scope / Deferred", "body": brief.out_of_scope_deferred.content},
+        {"title": "10. Out of Scope / Deferred & Unapproved Baseline", "body": out_of_scope_body},
         {"title": "11. Prioritised Client Questions", "body": top_questions},
     ]
 
@@ -110,8 +160,7 @@ def assess_dev_plan(analysis: AnalysisResponse) -> DevPlanAssessment:
 
 def render_diagram_only_pdf(diagram_png_bytes: bytes, category: str = "project") -> bytes:
     """Render the Dev Diagram PNG onto a clean landscape A4 PDF page."""
-    img = Image.open(io.BytesIO(diagram_png_bytes))
-    img_w, img_h = img.size
+    img_w, img_h = _validate_image_bytes(diagram_png_bytes)
 
     pdf = FPDF(orientation="L", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=False)

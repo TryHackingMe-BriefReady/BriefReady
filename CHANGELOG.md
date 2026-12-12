@@ -15,3 +15,18 @@ All notable improvements made during the BriefReady build are documented below.
 ### 3. Resolve / Defer Workflow with Provenance Tracking
 - **What:** Every non-confirmed finding exposes `Resolve with Client Answer` and `Defer / Out of Scope` actions without ever mutating the original AI `status` (`schemas.py`, `routes.py`, `AuditTab.tsx`). Resolved answers populate the Brief's `Developer-Confirmed Answers` and targeted sections (such as `Budget` or `Timeline`), replacing `"To be confirmed"` while tagging each Brief section with a provenance pill (`Quote-backed`, `Developer-confirmed`, `Edited by you`, or `To be confirmed`).
 - **Why:** In real discovery, answers arrive incrementally over calls or follow-up messages. Tracking provenance ensures developers and clients always distinguish original client quotes from later developer-confirmed clarifications.
+
+## Additional UX, Workflow & Deployment Polish
+
+- **Saved Recent Briefs History Drawer (`GET /api/analyses`):** Reopen, search, and manage previously analyzed requests from any screen without requiring a login wall (`RecentBriefsDrawer.tsx`, `routes.py`).
+- **Light / Dark Theme Toggle:** Switch seamlessly between Light and Dark mode (`tailwind.config.js`, `index.css`) without altering the existing layout or light color palette.
+- **File Upload & Visual Pipeline Stepper (`POST /api/extract-text`):** Import `.txt`, `.md`, or `.docx` client requests, try one-click sample scenario chips, and track all 8 pipeline stages live with an elapsed timer (`PipelineStepper.tsx`, `file_extractor.py`).
+- **Guided Open-Item Triage, Client Preview & Question Tracking:** Step through open issues sequentially in `AuditTab.tsx`, preview the Brief cleanly in `BriefTab.tsx`, track question statuses (`Not sent` / `Sent to client` / `Answered`) in `QuestionsTab.tsx`, confirm destructive deletes, and surface unapproved baseline items in exported PDF/DOCX Section 10 (`pdf_builder.py`).
+- **CI, Containerization & Evaluation Benchmark:** Added `.github/workflows/ci.yml`, `backend/Dockerfile`, `.dockerignore`, and `backend/scripts/evaluate_dataset.py`.
+
+## Evidence Engine V2, Ask-5-First & Free-Tier Reliability Integration
+
+- **Evidence Engine V2 (`evidence_check.py`, `quote_verifier.py`, `AuditTab.tsx`, `StatusBadges.tsx`):** Tolerates curly/straight quotes, typographic apostrophes, dashes, ellipses, case differences, and chat/markdown markers while keeping exact original `(start, end)` offsets (`match: exact | folded`); flags unsupported numbers, dates, and strong wording (`evidence_strength: strong | review`, `evidence_flags`, `"Check wording"` badges), and preserves zero-verified claims as `missing` (`"Unverified: ..."`).
+- **Ask-5-First Question Composer (`derived_signals.py`, `QuestionsTab.tsx`):** Deduplicates KB and missing-requirement questions, generates plain-English question wording, ranks by impact, preselects up to 5 new high-impact questions while preserving existing user edits/inclusions/statuses, and explains selection in a helper note.
+- **Result Caching, Guards & Graceful Degradation (`result_cache.py`, `guards.py`, `gemini_provider.py`, `orchestrator.py`):** Added SHA-256 pipeline caching (`CACHE_TTL_DAYS`), per-IP rate limiting (`RATE_LIMIT_PER_10MIN`), daily capacity limits (`MAX_DAILY_ANALYSES`), stale-job recovery (`STALE_JOB_MINUTES`), old failed-row cleanup, `LLM_SECONDARY_MODEL` fallback, fail-fast `LLMQuotaError` handling, and reduced-quality `notices` banners.
+- **Backend Warm-Up & Automatic Workspace Resume (`api.ts`, `App.tsx`):** Wakes sleeping hosts on load with a status banner and restores the active workspace from `#a=<id>` or `localStorage` (`briefready:lastAnalysisId`).

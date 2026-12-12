@@ -110,6 +110,8 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
               >
                 <div className="flex min-w-0 flex-1 items-start gap-2.5">
                   <input
+                    id={`deliv-toggle-${item.id}`}
+                    name={`delivToggle-${item.id}`}
                     type="checkbox"
                     checked={item.checked}
                     onChange={() => toggleChecked(item.id)}
@@ -119,6 +121,8 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
                   {editingId === item.id ? (
                     <div className="flex flex-1 items-center gap-2">
                       <input
+                        id={`deliv-edit-${item.id}`}
+                        name={`delivEdit-${item.id}`}
                         type="text"
                         value={editValue}
                         onChange={(e) => setEditValue(e.target.value)}
@@ -212,6 +216,9 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
 
         <form onSubmit={addItem} className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
           <input
+            id="add-deliverable-input"
+            name="addDeliverableInput"
+            aria-label="Add a confirmed deliverable"
             type="text"
             value={newText}
             onChange={(e) => setNewText(e.target.value)}

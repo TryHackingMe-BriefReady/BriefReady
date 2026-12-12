@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -21,6 +22,14 @@ from app.core.derived_signals import (
     compute_coverage,
     compute_readiness,
 )
+from app.core.evidence_check import assess_evidence
+from app.core.file_extractor import extract_text_from_upload
+from app.core.guards import (
+    check_daily_capacity,
+    check_rate_limit,
+    client_ip,
+    expire_if_stale,
+)
 from app.core.kb_loader import get_category_kb, list_categories
 from app.core.pdf_builder import (
     assess_dev_plan,
@@ -30,13 +39,15 @@ from app.core.pdf_builder import (
     render_diagram_only_pdf,
 )
 from app.core.priority_engine import assign_priorities
+from app.core.result_cache import delete_cached, get_cached_result, store_result
 from app.database import SessionLocal, get_db
 from app.models import AnalysisORM
 from app.pipeline.orchestrator import BriefReadyPipeline, PipelineResult
-from app.providers.base import LLMProviderError, LLMTimeoutError
+from app.providers.base import LLMProviderError, LLMQuotaError, LLMTimeoutError
 from app.providers.factory import get_llm_provider
 from app.schemas import (
     AnalysisCreateRequest,
+    AnalysisListItem,
     AnalysisPatchRequest,
     AnalysisResponse,
     BriefSections,
@@ -53,10 +64,20 @@ from app.schemas import (
     ProgressResponse,
     QuestionItem,
     RecommendedItem,
+    TextExtractRequest,
+    TextExtractResponse,
     VerificationWarning,
 )
 
 router = APIRouter(prefix="/api", tags=["briefready"])
+logger = logging.getLogger(__name__)
+
+
+def _decode_diagram_or_400(raw_b64: str | None) -> bytes | None:
+    try:
+        return decode_base64_image(raw_b64)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _empty_brief() -> dict:
@@ -95,6 +116,7 @@ def _apply_result_to_orm(row: AnalysisORM, result: PipelineResult) -> None:
     row.brief = result.brief.model_dump(mode="json")
     row.dev_flow = result.dev_flow.model_dump(mode="json")
     row.warnings = [w.model_dump(mode="json") for w in result.warnings]
+    row.notices = list(result.notices)
     row.quotes_verified_count = result.quotes_verified_count
     row.quotes_total_count = result.quotes_total_count
     row.pipeline_status = "completed"
@@ -159,11 +181,23 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
         readiness=compute_readiness(findings),
         coverage=compute_coverage(findings),
         dev_flow=dev_flow,
+        notices=list(row.notices or []),
+        source=row.source or "llm",
         quotes_verified_count=row.quotes_verified_count,
         quotes_total_count=row.quotes_total_count,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+def _fail_job(db: Session, analysis_id: str, stage: str, message: str) -> None:
+    db.rollback()
+    row = db.get(AnalysisORM, analysis_id)
+    if row:
+        row.pipeline_status = "failed"
+        row.pipeline_stage = stage
+        row.error_message = message
+        db.commit()
 
 
 def _execute_pipeline_job(analysis_id: str) -> None:
@@ -186,20 +220,21 @@ def _execute_pipeline_job(analysis_id: str) -> None:
         result = pipeline.run(row.original_text, progress_cb=on_progress)
         _apply_result_to_orm(row, result)
         db.commit()
+        store_result(db, row.original_text, result, settings.cache_ttl_days)
     except LLMTimeoutError as exc:
-        row = db.get(AnalysisORM, analysis_id)
-        if row:
-            row.pipeline_status = "failed"
-            row.pipeline_stage = "timeout"
-            row.error_message = str(exc)
-            db.commit()
+        _fail_job(db, analysis_id, "timeout", str(exc))
+    except LLMQuotaError as exc:
+        _fail_job(db, analysis_id, "quota", str(exc))
     except (LLMProviderError, ValueError) as exc:
-        row = db.get(AnalysisORM, analysis_id)
-        if row:
-            row.pipeline_status = "failed"
-            row.pipeline_stage = "error"
-            row.error_message = str(exc)
-            db.commit()
+        _fail_job(db, analysis_id, "error", str(exc))
+    except Exception:
+        logger.exception("Unexpected error in pipeline job %s", analysis_id)
+        _fail_job(
+            db,
+            analysis_id,
+            "error",
+            "Unexpected error while running the analysis pipeline. Please retry.",
+        )
     finally:
         db.close()
 
@@ -222,6 +257,71 @@ def get_categories() -> list[CategoryInfo]:
     return list_categories(settings.kb_dir)
 
 
+@router.post("/extract-text", response_model=TextExtractResponse)
+def extract_uploaded_text(payload: TextExtractRequest) -> TextExtractResponse:
+    try:
+        text, truncated = extract_text_from_upload(
+            payload.filename, payload.content_base64
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TextExtractResponse(
+        filename=payload.filename,
+        text=text,
+        char_count=len(text),
+        truncated=truncated,
+    )
+
+
+@router.get("/analyses", response_model=list[AnalysisListItem])
+def list_analyses(
+    limit: int = Query(default=20, ge=1, le=50),
+    q: str = Query(default="", max_length=120),
+    db: Session = Depends(get_db),
+) -> list[AnalysisListItem]:
+    rows = (
+        db.query(AnalysisORM)
+        .order_by(AnalysisORM.updated_at.desc())
+        .limit(100 if q.strip() else limit)
+        .all()
+    )
+    query_lower = q.strip().lower()
+    items: list[AnalysisListItem] = []
+    for row in rows:
+        if query_lower:
+            haystack = (
+                f"{row.original_text} {row.project_type} {row.category}"
+            ).lower()
+            if query_lower not in haystack:
+                continue
+        findings = [Finding.model_validate(f) for f in (row.findings or [])]
+        readiness = compute_readiness(findings)
+        preview = " ".join(row.original_text.split())
+        if len(preview) > 140:
+            preview = preview[:137] + "..."
+        items.append(
+            AnalysisListItem(
+                id=row.id,
+                original_text_preview=preview,
+                category=row.category,
+                project_type=row.project_type,
+                confidence=row.confidence,
+                pipeline_status=row.pipeline_status,
+                ready_signal=readiness.ready_signal,
+                status_label=readiness.status_label,
+                quotes_verified_count=row.quotes_verified_count,
+                quotes_total_count=row.quotes_total_count,
+                open_critical_count=readiness.open_critical_count,
+                open_conflict_count=readiness.open_conflict_count,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+            )
+        )
+        if len(items) >= limit:
+            break
+    return items
+
+
 @router.post(
     "/analyses",
     response_model=AnalysisResponse,
@@ -230,9 +330,31 @@ def get_categories() -> list[CategoryInfo]:
 def create_analysis(
     payload: AnalysisCreateRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     background: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> AnalysisResponse:
+    settings = get_settings()
+
+    # 1) Identical request already analysed: answer instantly, spending no LLM quota.
+    cached = get_cached_result(db, payload.original_text, settings.cache_ttl_days)
+    if cached is not None:
+        cached_row = AnalysisORM(
+            id=str(uuid4()),
+            original_text=payload.original_text,
+            source="cache",
+            brief=_empty_brief(),
+        )
+        _apply_result_to_orm(cached_row, cached)
+        db.add(cached_row)
+        db.commit()
+        db.refresh(cached_row)
+        return _orm_to_response(cached_row)
+
+    # 2) Free-tier protection before any LLM call is made
+    check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
+    check_daily_capacity(db, settings.max_daily_analyses)
+
     analysis_id = str(uuid4())
     row = AnalysisORM(
         id=analysis_id,
@@ -251,7 +373,6 @@ def create_analysis(
         background_tasks.add_task(_execute_pipeline_job, analysis_id)
         return _orm_to_response(row)
 
-    settings = get_settings()
     try:
         provider = get_llm_provider(settings)
         pipeline = BriefReadyPipeline(provider=provider, settings=settings)
@@ -264,8 +385,17 @@ def create_analysis(
         result = pipeline.run(row.original_text, progress_cb=on_progress)
         _apply_result_to_orm(row, result)
         db.commit()
+        store_result(db, row.original_text, result, settings.cache_ttl_days)
         db.refresh(row)
         return _orm_to_response(row)
+    except LLMQuotaError as exc:
+        row.pipeline_status = "failed"
+        row.pipeline_stage = "quota"
+        row.error_message = str(exc)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+        ) from exc
     except LLMTimeoutError as exc:
         row.pipeline_status = "failed"
         row.pipeline_stage = "timeout"
@@ -291,6 +421,8 @@ def get_analysis(analysis_id: str, db: Session = Depends(get_db)) -> AnalysisRes
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    if expire_if_stale(row, get_settings().stale_job_minutes):
+        db.commit()
     return _orm_to_response(row)
 
 
@@ -304,6 +436,8 @@ async def get_analysis_progress(
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    if expire_if_stale(row, get_settings().stale_job_minutes):
+        db.commit()
 
     wants_sse = stream or "text/event-stream" in request.headers.get("accept", "")
     if not wants_sse:
@@ -382,8 +516,14 @@ def patch_analysis(
                 continue
             updates: dict = {}
             if p.statement is not None and p.statement.strip():
-                updates["statement"] = p.statement.strip()
+                new_statement = p.statement.strip()
+                updates["statement"] = new_statement
                 updates["edited_by_user"] = True
+                if f.status in ("confirmed", "conflicting"):
+                    # Re-check support so fixing flagged wording clears the review badge.
+                    flags = assess_evidence(new_statement, [q.text for q in f.quotes])
+                    updates["evidence_flags"] = flags
+                    updates["evidence_strength"] = "review" if flags else "strong"
             if p.note is not None:
                 updates["note"] = p.note
                 updates["edited_by_user"] = True
@@ -505,8 +645,10 @@ def delete_analysis(analysis_id: str, db: Session = Depends(get_db)) -> dict:
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    original_text = row.original_text
     db.delete(row)
     db.commit()
+    delete_cached(db, original_text)  # privacy: no derived copy survives deletion
     return {"deleted": True, "id": analysis_id}
 
 
@@ -596,7 +738,7 @@ def export_dev_plan_pdf(
             },
         )
     img_bytes = (
-        decode_base64_image(payload.diagram_png_base64)
+        _decode_diagram_or_400(payload.diagram_png_base64)
         if payload.include_diagram
         else None
     )
@@ -629,7 +771,7 @@ def export_dev_plan_docx(
             },
         )
     img_bytes = (
-        decode_base64_image(payload.diagram_png_base64)
+        _decode_diagram_or_400(payload.diagram_png_base64)
         if payload.include_diagram
         else None
     )
@@ -651,7 +793,7 @@ def export_dev_diagram_pdf(
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
-    img_bytes = decode_base64_image(payload.diagram_png_base64)
+    img_bytes = _decode_diagram_or_400(payload.diagram_png_base64)
     if not img_bytes:
         raise HTTPException(status_code=400, detail="Diagram image payload is empty.")
     pdf_bytes = render_diagram_only_pdf(img_bytes, category=row.category)

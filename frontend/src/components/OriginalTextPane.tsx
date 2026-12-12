@@ -61,6 +61,18 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
     [originalText, findings]
   );
 
+  const reviewedPct = useMemo(() => {
+    let totalNonWs = 0;
+    let coveredNonWs = 0;
+    for (const seg of segments) {
+      const nonWs = seg.text.replace(/\s+/g, "").length;
+      totalNonWs += nonWs;
+      if (seg.dominantStatus !== null) coveredNonWs += nonWs;
+    }
+    if (totalNonWs === 0) return 0;
+    return Math.round((coveredNonWs / totalNonWs) * 100);
+  }, [segments]);
+
   const handleRerunSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftText.trim() || draftText.length > maxChars) return;
@@ -113,6 +125,8 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
             Update the client request below and re-run the analysis without leaving this report.
           </p>
           <textarea
+            id="original-text-edit"
+            name="originalTextEdit"
             aria-label="Edit client request and re-run"
             rows={12}
             value={draftText}
@@ -157,24 +171,32 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
       ) : (
         <>
           {/* Legend (uses text + line style + color, never color alone) */}
-          <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-700">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block rounded border-b-2 border-emerald-600 bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-950">
-                Abc
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block rounded border-b-2 border-emerald-600 bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-950">
+                  Abc
+                </span>
+                <span>Confirmed</span>
               </span>
-              <span>Confirmed</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block rounded border-b-2 border-dashed border-amber-600 bg-amber-100 px-1.5 py-0.5 font-medium text-amber-950">
-                Abc
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block rounded border-b-2 border-dashed border-amber-600 bg-amber-100 px-1.5 py-0.5 font-medium text-amber-950">
+                  Abc
+                </span>
+                <span>Unclear</span>
               </span>
-              <span>Unclear</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block rounded bg-rose-100 px-1.5 py-0.5 font-medium text-rose-950 underline decoration-rose-600 decoration-wavy">
-                Abc
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block rounded bg-rose-100 px-1.5 py-0.5 font-medium text-rose-950 underline decoration-rose-600 decoration-wavy">
+                  Abc
+                </span>
+                <span>Conflicting</span>
               </span>
-              <span>Conflicting</span>
+            </div>
+            <span
+              className="text-[11px] font-medium text-slate-500"
+              title="Share of non-whitespace input text mapped to Confirmed, Unclear, or Conflicting findings"
+            >
+              {reviewedPct}% highlighted
             </span>
           </div>
 
@@ -229,7 +251,7 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
                 >
                   {seg.text}
                   {seg.spans.length > 1 && (
-                    <sup className="ml-0.5 text-[10px] font-bold text-slate-700">
+                    <sup className="ml-0.5 text-[10px] font-bold text-slate-950">
                       +{seg.spans.length - 1}
                     </sup>
                   )}

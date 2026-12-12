@@ -275,3 +275,156 @@ def test_dev_plan_uncertainty_warning_and_pdf_generation(api_client) -> None:
     )
     assert diag_pdf.status_code == 200
     assert diag_pdf.content.startswith(b"%PDF-")
+
+
+def test_security_headers_and_invalid_diagram_image_returns_400(api_client) -> None:
+    health = api_client.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers.get("x-content-type-options") == "nosniff"
+    assert health.headers.get("x-frame-options") == "DENY"
+    assert health.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+
+    create = api_client.post(
+        "/api/analyses",
+        json={"original_text": "Build an online store with product catalog and cart."},
+    )
+    assert create.status_code == 201
+    aid = create.json()["id"]
+
+    bad_b64 = api_client.post(
+        f"/api/analyses/{aid}/dev-diagram/pdf",
+        json={"diagram_png_base64": "not-valid-base64!!!"},
+    )
+    assert bad_b64.status_code == 400
+
+    non_image_b64 = api_client.post(
+        f"/api/analyses/{aid}/dev-plan/pdf",
+        json={
+            "confirm_uncertain": True,
+            "include_diagram": True,
+            "diagram_png_base64": "data:image/png;base64,SGVsbG8gd29ybGQ=",
+        },
+    )
+    assert non_image_b64.status_code == 400
+
+
+def test_background_pipeline_unexpected_error_marks_failed(api_client, monkeypatch) -> None:
+    import app.api.routes as routes_mod
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("simulated unexpected crash")
+
+    monkeypatch.setattr(routes_mod.BriefReadyPipeline, "run", boom)
+
+    created = api_client.post(
+        "/api/analyses?background=true",
+        json={"original_text": "Build a booking system for appointments."},
+    )
+    assert created.status_code == 201
+    aid = created.json()["id"]
+
+    prog = api_client.get(f"/api/analyses/{aid}/progress")
+    assert prog.status_code == 200
+    body = prog.json()
+    assert body["pipeline_status"] == "failed"
+    assert body["pipeline_stage"] == "error"
+    assert "Unexpected error" in (body["error_message"] or "")
+    assert "simulated unexpected crash" not in (body["error_message"] or "")
+
+
+def test_list_analyses_search_and_extract_text_endpoint(api_client) -> None:
+    import base64
+    import io
+    from docx import Document
+
+    c1 = api_client.post(
+        "/api/analyses",
+        json={"original_text": "Build an online store for artisanal coffee beans."},
+    )
+    c2 = api_client.post(
+        "/api/analyses",
+        json={"original_text": "Appointment booking app for a dental clinic."},
+    )
+    assert c1.status_code == 201 and c2.status_code == 201
+
+    listed = api_client.get("/api/analyses")
+    assert listed.status_code == 200
+    rows = listed.json()
+    assert len(rows) == 2
+
+    filtered = api_client.get("/api/analyses?q=coffee")
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 1
+    assert "coffee" in filtered.json()[0]["original_text_preview"].lower()
+
+    # Extract text from .txt and .docx uploads
+    txt_b64 = base64.b64encode(b"Need a clean SaaS landing page with pricing.").decode()
+    txt_res = api_client.post(
+        "/api/extract-text",
+        json={"filename": "request.txt", "content_base64": txt_b64},
+    )
+    assert txt_res.status_code == 200
+    assert txt_res.json()["text"] == "Need a clean SaaS landing page with pricing."
+
+    doc = Document()
+    doc.add_paragraph("We need a mobile-friendly bakery storefront.")
+    buf = io.BytesIO()
+    doc.save(buf)
+    docx_b64 = base64.b64encode(buf.getvalue()).decode()
+    docx_res = api_client.post(
+        "/api/extract-text",
+        json={"filename": "client_brief.docx", "content_base64": docx_b64},
+    )
+    assert docx_res.status_code == 200
+    assert "bakery storefront" in docx_res.json()["text"]
+
+    bad_ext = api_client.post(
+        "/api/extract-text",
+        json={"filename": "malware.exe", "content_base64": txt_b64},
+    )
+    assert bad_ext.status_code == 400
+
+
+def test_custom_multi_sentence_request_highlights_all_substantive_clauses(api_client) -> None:
+    text = (
+        "Build a workout tracking web app. "
+        "Members can log sets and reps. "
+        "Export progress reports to CSV. "
+        "Make it look nice. "
+        "Maybe add dark mode. "
+        "Budget is flexible."
+    )
+    res = api_client.post("/api/analyses", json={"original_text": text})
+    assert res.status_code == 201
+    data = res.json()
+
+    # Check that every substantive clause is covered by at least one verified quote span
+    covered = [False] * len(text)
+    for f in data["findings"]:
+        for q in f["quotes"]:
+            if q["verified"]:
+                for idx in range(q["start"], q["end"]):
+                    covered[idx] = True
+
+    for phrase in [
+        "Build a workout tracking web app.",
+        "Members can log sets and reps.",
+        "Export progress reports to CSV.",
+        "Make it look nice.",
+        "Maybe add dark mode.",
+        "Budget is flexible.",
+    ]:
+        start = text.index(phrase)
+        end = start + len(phrase)
+        assert all(covered[start:end]), f"Phrase not fully highlighted: {phrase}"
+
+    # Tentative / vague clauses must be unclear, not confirmed
+    unclear_quotes = {
+        q["text"]
+        for f in data["findings"]
+        if f["status"] == "unclear"
+        for q in f["quotes"]
+    }
+    assert "Make it look nice." in unclear_quotes
+    assert "Maybe add dark mode." in unclear_quotes
+    assert "Budget is flexible." in unclear_quotes

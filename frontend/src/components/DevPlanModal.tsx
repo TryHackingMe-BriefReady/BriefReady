@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -37,6 +37,23 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
   const [acknowledgedUncertainty, setAcknowledgedUncertainty] = useState(false);
   const [includeDiagram, setIncludeDiagram] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const prevFocused = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocused?.focus();
+    };
+  }, [onClose]);
 
   const diagramSvgDataUrl = useMemo(() => {
     const svg = buildDiagramSvgString(graph);
@@ -122,6 +139,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
             </p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close modal"
@@ -163,6 +181,8 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
                       </ul>
                       <label className="mt-3 flex items-center gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900">
                         <input
+                          id="dev-plan-ack-uncertainty"
+                          name="devPlanAckUncertainty"
                           type="checkbox"
                           checked={acknowledgedUncertainty}
                           onChange={(e) => setAcknowledgedUncertainty(e.target.checked)}
@@ -197,6 +217,8 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
                         <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
                           <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-900">
                             <input
+                              id="dev-plan-include-diagram"
+                              name="devPlanIncludeDiagram"
                               type="checkbox"
                               checked={includeDiagram}
                               onChange={(e) => setIncludeDiagram(e.target.checked)}

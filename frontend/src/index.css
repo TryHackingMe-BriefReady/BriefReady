@@ -2,6 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
+:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+html.dark :focus-visible {
+  outline-color: #38bdf8;
+}
+
+/* Dark theme surface & typography overrides (keeps light theme untouched) */
+html.dark body {
+  background-color: #020617;
+  color: #f1f5f9;
+}
+
+html.dark .bg-slate-50 {
+  background-color: #0b1120;
+}
+
+html.dark .bg-white {
+  background-color: #0f172a;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b;
+}
+
+html.dark .border-slate-200 {
+  border-color: #1e293b;
+}
+
+html.dark .border-slate-300 {
+  border-color: #334155;
+}
+
+html.dark .border-slate-100,
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b;
+}
+
+html.dark .text-slate-900 {
+  color: #f1f5f9;
+}
+
+html.dark .text-slate-800 {
+  color: #e2e8f0;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-50:hover {
+  background-color: #1e293b;
+}
+
+html.dark .bg-slate-900.text-white {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #334155;
+}
+
+html.dark .bg-slate-900.text-white:hover {
+  background-color: #334155;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #020617;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
 @keyframes quotePulse {
   0%, 100% {
     box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
@@ -13,4 +96,11 @@
 
 .quote-flash {
   animation: quotePulse 1.1s ease-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quote-flash {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5);
+  }
 }

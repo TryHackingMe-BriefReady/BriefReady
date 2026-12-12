@@ -20,7 +20,13 @@ import type {
   PriorityLevel,
   RecommendedItem,
 } from "../types";
-import { PriorityBadge, ResolutionBadge, StatusBadge } from "./StatusBadges";
+import {
+  EvidenceBadge,
+  PriorityBadge,
+  ResolutionBadge,
+  StatusBadge,
+  evidenceFlagLabel,
+} from "./StatusBadges";
 
 interface AuditTabProps {
   findings: Finding[];
@@ -74,6 +80,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolveAnswer, setResolveAnswer] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [triageIndex, setTriageIndex] = useState(0);
 
   const areas = Array.from(new Set(coverage.map((c) => c.area)));
 
@@ -103,6 +110,19 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         f.resolution.state === "open"
     )
   );
+  const openTriageQueue = [...openConflicts, ...openNeedsClarification];
+  const stepTriage = (delta: number) => {
+    if (openTriageQueue.length === 0) return;
+    const nextIdx =
+      (triageIndex + delta + openTriageQueue.length) % openTriageQueue.length;
+    setTriageIndex(nextIdx);
+    const target = openTriageQueue[nextIdx];
+    const card = document.getElementById(`finding-card-${target.id}`);
+    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (target.quotes.length > 0) {
+      onJumpToQuote(target.id);
+    }
+  };
   const confirmedList = filtered.filter(
     (f) => f.status === "confirmed" && f.resolution.state === "open"
   );
@@ -127,6 +147,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         priority: editPriority,
       });
       setEditingId(null);
+    } catch {
+      // Error banner is displayed by parent App
     } finally {
       setBusyId(null);
     }
@@ -142,6 +164,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
       });
       setResolvingId(null);
       setResolveAnswer("");
+    } catch {
+      // Error banner is displayed by parent App
     } finally {
       setBusyId(null);
     }
@@ -157,6 +181,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           answer: "Deferred to later phase / out of scope",
         },
       });
+    } catch {
+      // Error banner is displayed by parent App
     } finally {
       setBusyId(null);
     }
@@ -169,6 +195,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         id,
         resolution: { state: "open", answer: null },
       });
+    } catch {
+      // Error banner is displayed by parent App
     } finally {
       setBusyId(null);
     }
@@ -204,6 +232,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <StatusBadge status={f.status} />
             {f.status !== "confirmed" && <PriorityBadge priority={f.priority} />}
             <ResolutionBadge state={f.resolution.state} />
+            <EvidenceBadge flags={f.evidence_flags} />
             <span className="text-xs font-medium text-slate-500">
               {f.area} · {f.dimension.replace(/_/g, " ")}
             </span>
@@ -237,6 +266,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <label className="block text-xs font-medium text-slate-700">
               Statement
               <input
+                id={`edit-stmt-${f.id}`}
+                name={`editStmt-${f.id}`}
                 type="text"
                 value={editStmt}
                 onChange={(e) => setEditStmt(e.target.value)}
@@ -246,6 +277,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <label className="block text-xs font-medium text-slate-700">
               What is undefined / note
               <input
+                id={`edit-note-${f.id}`}
+                name={`editNote-${f.id}`}
                 type="text"
                 value={editNote}
                 onChange={(e) => setEditNote(e.target.value)}
@@ -255,6 +288,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <label className="block text-xs font-medium text-slate-700">
               Priority
               <select
+                id={`edit-prio-${f.id}`}
+                name={`editPrio-${f.id}`}
                 value={editPriority}
                 onChange={(e) => setEditPriority(e.target.value as PriorityLevel)}
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
@@ -308,6 +343,13 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           </div>
         )}
 
+        {f.evidence_flags && f.evidence_flags.length > 0 && (
+          <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-300" role="note">
+            Check wording: {f.evidence_flags.map(evidenceFlagLabel).join("; ")}. Edit
+            the statement so it says no more than the client wrote.
+          </p>
+        )}
+
         {f.resolution.state === "resolved" && f.resolution.answer && (
           <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-950">
             <span className="font-semibold">Client Answer: </span>
@@ -320,6 +362,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <label className="block text-xs font-semibold text-sky-950">
               Confirmed answer from client:
               <input
+                id={`resolve-answer-${f.id}`}
+                name={`resolveAnswer-${f.id}`}
                 type="text"
                 placeholder="e.g., Target launch is Nov 15; budget $5,000"
                 value={resolveAnswer}
@@ -423,6 +467,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
 
           <div className="flex items-center gap-2">
             <select
+              id="audit-area-filter"
+              name="auditAreaFilter"
               aria-label="Filter by area"
               value={areaFilter}
               onChange={(e) => {
@@ -471,6 +517,35 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             >
               Clear filters
             </button>
+          </div>
+        )}
+
+        {openTriageQueue.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+            <span className="font-medium text-slate-600">
+              Guided triage:{" "}
+              <strong className="text-slate-900">
+                {Math.min(triageIndex + 1, openTriageQueue.length)} of{" "}
+                {openTriageQueue.length}
+              </strong>{" "}
+              open item{openTriageQueue.length === 1 ? "" : "s"}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => stepTriage(-1)}
+                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Prev Open
+              </button>
+              <button
+                type="button"
+                onClick={() => stepTriage(1)}
+                className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+              >
+                Next Open Issue →
+              </button>
+            </div>
           </div>
         )}
 
@@ -665,6 +740,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 <div className="flex items-center gap-2">
                   <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
                     <input
+                      id={`rec-q-${rec.kb_id}`}
+                      name={`recQ-${rec.kb_id}`}
                       type="checkbox"
                       checked={rec.included_in_questions}
                       onChange={() => onToggleRecommendedQuestion(rec.kb_id)}

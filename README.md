@@ -17,9 +17,9 @@ BriefReady turns a pasted client project request (email, chat message, or discov
   3. Load category KB candidates.
   4. Extract & analyze across 20 dimensions (grouped into 6 UI areas), flagging vague terms and contradictions with prompt-injection isolation (`<CLIENT_REQUEST_DATA>`).
   5. Compare each KB candidate (`addressed` / `partly_addressed` / `not_addressed`).
-  6. Verify every quote in Python (`quote_verifier.py`) as an exact substring after whitespace normalization and compute `(start, end)` offsets; failed quotes downgrade to `unclear` or drop with explicit user warnings.
+  6. Verify every quote in Python (`quote_verifier.py` + `evidence_check.py`) as an exact or punctuation-folded substring preserving original `(start, end)` offsets; audit statements against quotes for ungrounded numbers/strong wording (`evidence_strength: strong | review`, `evidence_flags`), keep unverified claims as `missing` (`"Unverified: ..."`), and emit explicit user warnings.
   7. Assign deterministic priorities (`priority_engine.py`) and KB-only `depends_on` hints (`dependency_engine.py`); separate unmentioned baseline items into `Recommended – awaiting client approval`.
-  8. Generate plain-English questions, confirmed-only deliverables checklist, and 12-section Brief where unresolved fields read `"To be confirmed"`.
+  8. Generate plain-English Ask-5-first questions (`derived_signals.py`, deduplicated and ranked by impact with up to 5 preselected), confirmed-only deliverables checklist, and 12-section Brief where unresolved fields read `"To be confirmed"`.
 
 ### Execution Sequence Diagram
 
@@ -63,11 +63,14 @@ sequenceDiagram
 ```
 
 ### API Endpoints
+- `GET /api/analyses` (list/search recent saved analyses for the History drawer)
 - `POST /api/analyses` (supports `?background=true` for real step-by-step progress polling)
 - `GET /api/analyses/{id}`
 - `GET /api/analyses/{id}/progress` (JSON polling or `?stream=true` SSE)
 - `PATCH /api/analyses/{id}` (finding edits, resolve/defer, brief/checklist/question edits, category override re-running steps 5–8 only)
 - `DELETE /api/analyses/{id}`
+- `POST /api/extract-text` (extract text safely from uploaded `.txt`, `.md`, or `.docx` files)
+- `GET /api/analyses/{id}/dev-plan` & `POST /api/analyses/{id}/dev-plan/pdf|docx` & `POST /api/analyses/{id}/dev-diagram/pdf`
 - `GET /api/categories`
 - `GET /api/health`
 
@@ -84,10 +87,15 @@ Copy `.env.example` to `.env` in the repository root:
 | `LLM_PROVIDER` | Server-side LLM adapter (`gemini` or `mock`) | `gemini` |
 | `LLM_API_KEY` | Provider API key (never exposed to browser) | `""` |
 | `LLM_MODEL` | Model name for `gemini` provider (`gemini-3.5-flash-lite` or `gemini-3.8-flash`) | `gemini-3.5-flash-lite` |
+| `LLM_SECONDARY_MODEL` | Optional fallback model name on transient `gemini` overload/errors | `""` |
 | `LLM_TEMPERATURE` | Clamped to `<= 0.2` | `0.1` |
 | `LLM_TIMEOUT_SECONDS` | Per-call timeout in seconds | `45` |
 | `MAX_INPUT_CHARS` | Maximum client request character length | `5000` |
 | `LOW_CONFIDENCE_THRESHOLD` | Confidence below this falls back to `general` | `0.6` |
+| `MAX_DAILY_ANALYSES` | Daily new-LLM analysis capacity (`0` disables limit; cache hits bypass) | `120` |
+| `RATE_LIMIT_PER_10MIN` | Max `POST /api/analyses` requests per IP in 10 minutes (`0` disables) | `10` |
+| `CACHE_TTL_DAYS` | Days to reuse identical-request pipeline cache (`0` disables cache) | `14` |
+| `STALE_JOB_MINUTES` | Minutes before an interrupted running analysis is marked failed | `10` |
 | `CORS_ORIGINS` | Allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173` |
 
 Frontend optional env (`frontend/.env.example`):
@@ -117,6 +125,9 @@ npm run dev
 cd backend
 python -m pytest
 
+# Evaluation benchmark (category accuracy & quote verification metrics)
+python scripts/evaluate_dataset.py --provider mock
+
 # Frontend utility & formatter tests + TypeScript/Vite build
 cd frontend
 npm test
@@ -135,6 +146,9 @@ npm run build
    - Framework Preset: `Vite`, Build Command: `npm run build`, Output Directory: `dist`.
    - Set `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`.
    - `frontend/vercel.json` handles SPA rewrites.
+3. **Container & CI**:
+   - `backend/Dockerfile` provides a non-root container image with a `/api/health` check (`docker build -f backend/Dockerfile -t briefready-api .`).
+   - `.github/workflows/ci.yml` runs backend `pytest`, the evaluation benchmark, frontend `vitest`, and `tsc -b && vite build` automatically.
 
 ---
 
@@ -151,7 +165,7 @@ npm run build
 
 - **Current Limitations:**
   - Single-request workspace (no multi-turn email thread ingestion or external integrations by design).
-  - Quote matching requires exact substring match after whitespace normalization; paraphrased LLM quotes are intentionally rejected/downgraded.
+  - Quote matching verifies exact or typographically normalized spans in the unmodified request; paraphrased or ungrounded LLM claims are intentionally flagged for review or downgraded to `missing` (`Unverified:`).
   - Default SQLite database is single-node; use PostgreSQL (`DATABASE_URL`) for multi-worker production hosting.
 - **Roadmap:**
   - Multi-revision comparison (diffing v1 client email vs. v2 follow-up reply).

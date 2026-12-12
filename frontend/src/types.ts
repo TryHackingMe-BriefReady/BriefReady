@@ -1,6 +1,7 @@
 export type FindingStatus = "confirmed" | "unclear" | "missing" | "conflicting";
 export type PriorityLevel = "critical" | "important" | "optional";
 export type ResolutionState = "open" | "resolved" | "deferred";
+export type QuestionStatus = "not_sent" | "sent" | "answered";
 export type ProvenanceType =
   | "quote_backed"
   | "developer_confirmed"
@@ -12,6 +13,7 @@ export interface Quote {
   start: number;
   end: number;
   verified: boolean;
+  match?: "exact" | "folded";
 }
 
 export interface Resolution {
@@ -32,6 +34,8 @@ export interface Finding {
   resolution: Resolution;
   kb_id?: string | null;
   edited_by_user: boolean;
+  evidence_strength?: "strong" | "review";
+  evidence_flags?: string[];
 }
 
 export interface RecommendedItem {
@@ -76,6 +80,7 @@ export interface QuestionItem {
   quotes: string[];
   included: boolean;
   from_baseline: boolean;
+  status?: QuestionStatus;
 }
 
 export interface BriefSection {
@@ -209,6 +214,8 @@ export interface AnalysisResponse {
   dev_flow: DevFlowGraph;
   quotes_verified_count: number;
   quotes_total_count: number;
+  notices?: string[];
+  source?: "llm" | "cache";
   created_at: string;
   updated_at: string;
 }
@@ -246,4 +253,28 @@ export interface AnalysisPatchPayload {
   questions?: QuestionItem[];
   recommended?: RecommendedItem[];
   dev_flow?: DevFlowGraph;
+}
+
+export interface AnalysisListItem {
+  id: string;
+  original_text_preview: string;
+  category: string;
+  project_type: string;
+  confidence: number;
+  pipeline_status: string;
+  ready_signal: "clarification_needed" | "review_warnings" | "no_critical_blockers";
+  status_label: string;
+  quotes_verified_count: number;
+  quotes_total_count: number;
+  open_critical_count: number;
+  open_conflict_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TextExtractResponse {
+  filename: string;
+  text: string;
+  char_count: number;
+  truncated: boolean;
 }

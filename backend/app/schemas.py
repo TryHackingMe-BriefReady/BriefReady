@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 FindingStatus = Literal["confirmed", "unclear", "missing", "conflicting"]
 PriorityLevel = Literal["critical", "important", "optional"]
 ResolutionState = Literal["open", "resolved", "deferred"]
+QuestionStatus = Literal["not_sent", "sent", "answered"]
 ProvenanceType = Literal[
     "quote_backed", "developer_confirmed", "edited_by_user", "to_be_confirmed"
 ]
@@ -25,6 +26,7 @@ class Quote(BaseModel):
     start: int = Field(default=-1)
     end: int = Field(default=-1)
     verified: bool = Field(default=False)
+    match: Literal["exact", "folded"] = "exact"
 
     @model_validator(mode="after")
     def _validate_verified_offsets(self) -> "Quote":
@@ -64,6 +66,8 @@ class Finding(BaseModel):
     resolution: Resolution = Field(default_factory=Resolution)
     kb_id: str | None = None
     edited_by_user: bool = False
+    evidence_strength: Literal["strong", "review"] = "strong"
+    evidence_flags: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _validate_evidence_rules(self) -> "Finding":
@@ -142,6 +146,7 @@ class QuestionItem(BaseModel):
     quotes: list[str] = Field(default_factory=list)
     included: bool = True
     from_baseline: bool = False
+    status: QuestionStatus = "not_sent"
 
 
 class BriefSection(BaseModel):
@@ -355,6 +360,8 @@ class AnalysisResponse(BaseModel):
     readiness: ReadinessSignal
     coverage: list[AreaCoverage]
     dev_flow: DevFlowGraph = Field(default_factory=DevFlowGraph)
+    notices: list[str] = Field(default_factory=list)
+    source: Literal["llm", "cache"] = "llm"
     quotes_verified_count: int
     quotes_total_count: int
     created_at: datetime
@@ -387,3 +394,38 @@ class HealthResponse(BaseModel):
     status: str
     provider: str
     database: str
+
+
+class AnalysisListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    original_text_preview: str
+    category: str
+    project_type: str
+    confidence: float
+    pipeline_status: str
+    ready_signal: Literal["clarification_needed", "review_warnings", "no_critical_blockers"]
+    status_label: str
+    quotes_verified_count: int
+    quotes_total_count: int
+    open_critical_count: int
+    open_conflict_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class TextExtractRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(..., min_length=1, max_length=255)
+    content_base64: str = Field(..., min_length=1)
+
+
+class TextExtractResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    text: str
+    char_count: int
+    truncated: bool = False

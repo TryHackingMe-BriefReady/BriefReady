@@ -1,9 +1,11 @@
 import type {
+  AnalysisListItem,
   AnalysisPatchPayload,
   AnalysisResponse,
   CategoryInfo,
   DevPlanAssessment,
   ProgressResponse,
+  TextExtractResponse,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -63,6 +65,30 @@ export async function fetchCategories(): Promise<CategoryInfo[]> {
   return requestJson<CategoryInfo[]>("/api/categories");
 }
 
+/** Wakes a sleeping free-tier backend (can take ~1 minute) and resolves when it answers. */
+export async function warmUpServer(): Promise<void> {
+  await requestJson<{ status: string }>("/api/health", {}, 75000);
+}
+
+export async function listAnalyses(
+  limit = 25,
+  q = ""
+): Promise<AnalysisListItem[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (q.trim()) params.set("q", q.trim());
+  return requestJson<AnalysisListItem[]>(`/api/analyses?${params.toString()}`);
+}
+
+export async function extractUploadedText(
+  filename: string,
+  contentBase64: string
+): Promise<TextExtractResponse> {
+  return requestJson<TextExtractResponse>("/api/extract-text", {
+    method: "POST",
+    body: JSON.stringify({ filename, content_base64: contentBase64 }),
+  });
+}
+
 export async function createAnalysis(
   originalText: string,
   options: { background?: boolean } = {}
@@ -86,10 +112,15 @@ export async function patchAnalysis(
   id: string,
   payload: AnalysisPatchPayload
 ): Promise<AnalysisResponse> {
-  return requestJson<AnalysisResponse>(`/api/analyses/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  const timeoutMs = payload.category_override ? 150000 : 50000;
+  return requestJson<AnalysisResponse>(
+    `/api/analyses/${id}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    timeoutMs
+  );
 }
 
 export async function deleteAnalysis(id: string): Promise<void> {
@@ -154,23 +185,39 @@ export async function downloadDiagramAsPdf(
 async function _postBlob(
   url: string,
   body: unknown,
-  label: string
+  label: string,
+  timeoutMs = 30000
 ): Promise<Blob> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    let msg = `Failed to generate ${label} (${res.status})`;
-    try {
-      const parsed = await res.json();
-      if (typeof parsed?.detail?.message === "string") msg = parsed.detail.message;
-      else if (typeof parsed?.detail === "string") msg = parsed.detail;
-    } catch {
-      // ignore
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      let msg = `Failed to generate ${label} (${res.status})`;
+      try {
+        const parsed = await res.json();
+        if (typeof parsed?.detail?.message === "string") msg = parsed.detail.message;
+        else if (typeof parsed?.detail === "string") msg = parsed.detail;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(msg, res.status);
     }
-    throw new ApiError(msg, res.status);
+    return res.blob();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError(
+        `Timed out while generating ${label}. Please try again.`,
+        408
+      );
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
   }
-  return res.blob();
 }

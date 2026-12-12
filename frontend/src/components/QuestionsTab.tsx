@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Check, Copy, Pencil, X } from "lucide-react";
-import type { PriorityLevel, QuestionItem } from "../types";
+import type { PriorityLevel, QuestionItem, QuestionStatus } from "../types";
 import { formatQuestionsForCopy } from "../utils/formatters";
 import { PriorityBadge } from "./StatusBadges";
 
@@ -60,10 +60,26 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
     setEditingId(null);
   };
 
+  const updateQuestionStatus = async (id: string, status: QuestionStatus) => {
+    await onUpdateQuestions(
+      questions.map((q) => (q.id === id ? { ...q, status } : q))
+    );
+  };
+
   const selectedCount = questions.filter((q) => q.included).length;
+  const holdBackCount = questions.length - selectedCount;
 
   return (
     <div className="space-y-4">
+      {questions.length > 5 && (
+        <p
+          role="note"
+          className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200"
+        >
+          Ask-5-first: the {selectedCount} highest-impact questions are pre-selected so the
+          client can answer quickly. {holdBackCount} more are ready to tick when you need them.
+        </p>
+      )}
       {/* Mode + Copy Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
@@ -132,6 +148,8 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                   <li key={q.id} className="py-2.5">
                     <div className="flex items-start gap-2.5">
                       <input
+                        id={`q-include-${q.id}`}
+                        name={`qInclude-${q.id}`}
                         type="checkbox"
                         checked={q.included}
                         onChange={() => toggleInclude(q.id)}
@@ -142,6 +160,8 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                         {editingId === q.id ? (
                           <div className="space-y-2">
                             <textarea
+                              id={`q-edit-${q.id}`}
+                              name={`qEdit-${q.id}`}
                               rows={2}
                               value={editText}
                               onChange={(e) => setEditText(e.target.value)}
@@ -183,6 +203,23 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                                   Category baseline
                                 </span>
                               )}
+                              <select
+                                id={`q-status-${q.id}`}
+                                name={`qStatus-${q.id}`}
+                                aria-label={`Tracking status for question: ${q.question}`}
+                                value={q.status || "not_sent"}
+                                onChange={(e) =>
+                                  void updateQuestionStatus(
+                                    q.id,
+                                    e.target.value as QuestionStatus
+                                  )
+                                }
+                                className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                              >
+                                <option value="not_sent">Not sent</option>
+                                <option value="sent">Sent to client</option>
+                                <option value="answered">Answered</option>
+                              </select>
                             </div>
                           </>
                         )}

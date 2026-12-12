@@ -11,7 +11,7 @@ Enforces the core BriefReady evidence rules in code:
 
 from __future__ import annotations
 
-import re
+import unicodedata
 from dataclasses import dataclass
 
 from app.schemas import Finding, Quote, VerificationWarning
@@ -19,15 +19,47 @@ from app.schemas import Finding, Quote, VerificationWarning
 
 @dataclass(frozen=True)
 class NormalizedTextMap:
-    """Maps normalized text indices back to exact character indices in original_text."""
+    """Maps folded-text indices back to exact character indices in original_text."""
 
     normalized: str
     orig_starts: list[int]
     orig_ends: list[int]
 
 
+# Typographic variants an LLM (or a copy/paste) commonly normalises. Folding both the
+# original and the quote means "don’t" matches "don't", "…" matches "...", etc.
+_FOLD_MAP: dict[str, str] = {
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u2032": "'", "\u02bc": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2033": '"',
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+    "\u2015": "-", "\u2212": "-",
+    "\u2026": "...",
+    "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u200a": " ", "\u2002": " ",
+    "\u2003": " ",
+}
+# Chat-markup characters (WhatsApp *bold* _italic_ ~strike~) never carry meaning here.
+_DROP_CHARS = frozenset("*_~`\u200b\u200c\u200d\u2060\ufeff\ufe0f")
+
+
+def _fold_char(ch: str) -> str:
+    """Fold one character to its comparison form ('' = ignore this character)."""
+    if ch in _DROP_CHARS:
+        return ""
+    mapped = _FOLD_MAP.get(ch)
+    if mapped is not None:
+        return mapped
+    cat = unicodedata.category(ch)
+    if cat in ("So", "Sk", "Cs", "Co", "Cn", "Mn", "Me"):  # emoji, symbols, combining marks
+        return ""
+    return ch.casefold() if len(ch.casefold()) == 1 else ch.lower()
+
+
 def build_normalized_map(original_text: str) -> NormalizedTextMap:
-    """Collapse whitespace runs into single spaces while preserving original indices."""
+    """Fold text for matching while remembering the original index of every folded char.
+
+    Whitespace runs collapse to one space; typography, case, emoji and chat markup are
+    folded away. Offsets always point into the *unmodified* original text.
+    """
     norm_chars: list[str] = []
     orig_starts: list[int] = []
     orig_ends: list[int] = []
@@ -36,26 +68,27 @@ def build_normalized_map(original_text: str) -> NormalizedTextMap:
     n = len(original_text)
     while i < n:
         ch = original_text[i]
-        if ch.isspace():
-            # Skip leading whitespace if nothing emitted yet
-            if not norm_chars:
-                while i < n and original_text[i].isspace():
-                    i += 1
-                continue
+        if ch.isspace() or _FOLD_MAP.get(ch) == " ":
             ws_start = i
-            while i < n and original_text[i].isspace():
+            while i < n and (original_text[i].isspace() or _FOLD_MAP.get(original_text[i]) == " "):
                 i += 1
-            ws_end = i - 1
-            # Only emit space if not at trailing end
-            if i < n:
+            if norm_chars and norm_chars[-1] != " " and i < n:
                 norm_chars.append(" ")
                 orig_starts.append(ws_start)
-                orig_ends.append(ws_end)
-        else:
-            norm_chars.append(ch)
+                orig_ends.append(i - 1)
+            continue
+        folded = _fold_char(ch)
+        for fc in folded:
+            norm_chars.append(fc)
             orig_starts.append(i)
             orig_ends.append(i)
-            i += 1
+        i += 1
+
+    # Drop a trailing space if one slipped in
+    while norm_chars and norm_chars[-1] == " ":
+        norm_chars.pop()
+        orig_starts.pop()
+        orig_ends.pop()
 
     return NormalizedTextMap(
         normalized="".join(norm_chars),
@@ -65,8 +98,8 @@ def build_normalized_map(original_text: str) -> NormalizedTextMap:
 
 
 def normalize_whitespace(text: str) -> str:
-    """Collapse internal whitespace runs to single spaces and strip outer whitespace."""
-    return re.sub(r"\s+", " ", text).strip()
+    """Fold a string exactly the way the original text is folded for matching."""
+    return build_normalized_map(text).normalized
 
 
 def locate_quote_offsets(
@@ -75,20 +108,15 @@ def locate_quote_offsets(
     norm_map: NormalizedTextMap | None = None,
     preferred_used_spans: set[tuple[int, int]] | None = None,
 ) -> tuple[int, int] | None:
-    """Locate quote_text in original_text after whitespace normalization.
+    """Locate quote_text in original_text tolerating typography, case, emoji and spacing.
 
-    Returns (start, end) character offsets in original_text such that
-    normalize_whitespace(original_text[start:end]) == normalize_whitespace(quote_text),
-    or None if no exact match exists.
+    Returns (start, end) offsets into the unmodified original text, or None when the
+    quote does not occur. Exact substrings are preferred; folded matches are the fallback.
     """
     if not quote_text or not original_text:
         return None
 
-    clean_quote = normalize_whitespace(quote_text)
-    if not clean_quote:
-        return None
-
-    # Fast path: exact unnormalized substring match when whitespace was not altered
+    # Fast path: exact substring (unfolded)
     stripped_raw = quote_text.strip()
     if stripped_raw:
         exact_matches: list[tuple[int, int]] = []
@@ -106,10 +134,12 @@ def locate_quote_offsets(
                         return span
             return exact_matches[0]
 
-    # Normalized path: match against whitespace-collapsed text and map back
+    clean_quote = normalize_whitespace(quote_text)
+    if not clean_quote:
+        return None
+
     if norm_map is None:
         norm_map = build_normalized_map(original_text)
-
     if not norm_map.normalized:
         return None
 
@@ -127,7 +157,6 @@ def locate_quote_offsets(
 
     if not matches:
         return None
-
     if preferred_used_spans is not None:
         for span in matches:
             if span not in preferred_used_spans:
@@ -147,7 +176,11 @@ def verify_finding_quotes(
        substring (after whitespace normalization) and compute start/end offsets.
     3. Failed quote -> downgrade to 'unclear' if at least one other quote verifies
        (and for 'conflicting', if fewer than 2 quotes verify, downgrade to 'unclear'),
-       else drop the finding; emit a VerificationWarning in all failure cases.
+       else keep the topic as an open 'missing' item (never as a requirement);
+       emit a VerificationWarning in all failure cases.
+    4. Confirmed/conflicting statements are checked for details the quote does not
+       support (numbers, dates, strong wording); flagged findings get
+       evidence_strength='review'.
 
     Returns:
         (verified_findings, warnings, quotes_verified_count, quotes_total_count)
@@ -221,16 +254,23 @@ def verify_finding_quotes(
                 start, end = offsets
                 used_spans.add((start, end))
                 quotes_verified_count += 1
+                matched = original_text[start:end]
+                match_kind = (
+                    "exact" if " ".join(matched.split()) == " ".join(q_text.split()) else "folded"
+                )
                 valid_quotes.append(
                     Quote(
-                        text=original_text[start:end],
+                        text=matched,
                         start=start,
                         end=end,
                         verified=True,
+                        match=match_kind,
                     )
                 )
 
         if not valid_quotes:
+            # Never silently lose a topic: keep it as an open (Missing) item that is
+            # explicitly NOT treated as a client requirement.
             warnings.append(
                 VerificationWarning(
                     finding_id=finding_id or "unknown",
@@ -238,11 +278,27 @@ def verify_finding_quotes(
                     action="dropped",
                     bad_quotes=failed_quote_texts or ["<no quote supplied>"],
                     message=(
-                        f"Dropped finding '{statement}' because none of its quote(s) "
-                        "matched the original request verbatim."
+                        f"Could not verify '{statement}' in the request text, so it was "
+                        "kept only as an open (Missing) item, not as a requirement."
                     ),
                 )
             )
+            kept_kwargs = {
+                "dimension": dimension,
+                "area": area,
+                "status": "missing",
+                "statement": f"Unverified: {statement}",
+                "quotes": [],
+                "note": (
+                    "The AI cited text that does not appear in the request, so this is "
+                    "treated as an open decision, not a requirement."
+                ),
+                "priority": priority,
+                "kb_id": kb_id,
+            }
+            if finding_id:
+                kept_kwargs["id"] = finding_id
+            verified_findings.append(Finding(**kept_kwargs))
             continue
 
         final_status = status
@@ -286,6 +342,12 @@ def verify_finding_quotes(
                 )
             )
 
+        evidence_flags: list[str] = []
+        if final_status in ("confirmed", "conflicting"):
+            from app.core.evidence_check import assess_evidence  # local: avoids import cycle
+
+            evidence_flags = assess_evidence(statement, [q.text for q in valid_quotes])
+
         finding_kwargs = {
             "dimension": dimension,
             "area": area,
@@ -295,6 +357,8 @@ def verify_finding_quotes(
             "note": final_note,
             "priority": priority,
             "kb_id": kb_id,
+            "evidence_flags": evidence_flags,
+            "evidence_strength": "review" if evidence_flags else "strong",
         }
         if finding_id:
             finding_kwargs["id"] = finding_id
