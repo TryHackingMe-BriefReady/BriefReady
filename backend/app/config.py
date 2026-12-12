@@ -30,7 +30,10 @@ class Settings:
     max_input_chars: int
     low_confidence_threshold: float
     kb_dir: Path
-
+    max_daily_analyses: int
+    rate_limit_per_10min: int
+    cache_ttl_days: int
+    stale_job_minutes: int
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -56,4 +59,9 @@ def get_settings() -> Settings:
         max_input_chars=int(os.getenv("MAX_INPUT_CHARS", "5000")),
         low_confidence_threshold=float(os.getenv("LOW_CONFIDENCE_THRESHOLD", "0.6")),
         kb_dir=Path(os.getenv("KB_DIR", str(PROJECT_ROOT / "kb"))),
+        # Free-tier protection (0 disables a guard)
+        max_daily_analyses=int(os.getenv("MAX_DAILY_ANALYSES", "120")),
+        rate_limit_per_10min=int(os.getenv("RATE_LIMIT_PER_10MIN", "10")),
+        cache_ttl_days=int(os.getenv("CACHE_TTL_DAYS", "14")),
+        stale_job_minutes=int(os.getenv("STALE_JOB_MINUTES", "10")),
     )

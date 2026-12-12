@@ -11,6 +11,13 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.guards import (
+    check_daily_capacity,
+    check_rate_limit,
+    client_ip,
+    expire_if_stale,
+)
+from app.core.result_cache import delete_cached, get_cached_result, store_result
 from app.config import get_settings
 from app.core.derived_signals import (
     build_brief_sections,
@@ -32,7 +39,7 @@ from app.core.priority_engine import assign_priorities
 from app.database import SessionLocal, get_db
 from app.models import AnalysisORM
 from app.pipeline.orchestrator import BriefReadyPipeline, PipelineResult
-from app.providers.base import LLMProviderError, LLMTimeoutError
+from app.providers.base import LLMProviderError, LLMQuotaError, LLMTimeoutError
 from app.providers.factory import get_llm_provider
 from app.schemas import (
     AnalysisCreateRequest,
@@ -232,9 +239,30 @@ def get_categories() -> list[CategoryInfo]:
 def create_analysis(
     payload: AnalysisCreateRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     background: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> AnalysisResponse:
+    settings = get_settings()
+
+    # 1) Identical request already analysed: answer instantly, spending no LLM quota.
+    cached = get_cached_result(db, payload.original_text, settings.cache_ttl_days)
+    if cached is not None:
+        cached_row = AnalysisORM(
+            id=str(uuid4()),
+            original_text=payload.original_text,
+            source="cache",
+            brief=_empty_brief(),
+        )
+        _apply_result_to_orm(cached_row, cached)
+        db.add(cached_row)
+        db.commit()
+        db.refresh(cached_row)
+        return _orm_to_response(cached_row)
+
+    # 2) Free-tier protection before any LLM call is made
+    check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
+    check_daily_capacity(db, settings.max_daily_analyses)
     analysis_id = str(uuid4())
     row = AnalysisORM(
         id=analysis_id,
@@ -253,7 +281,6 @@ def create_analysis(
         background_tasks.add_task(_execute_pipeline_job, analysis_id)
         return _orm_to_response(row)
 
-    settings = get_settings()
     try:
         provider = get_llm_provider(settings)
         pipeline = BriefReadyPipeline(provider=provider, settings=settings)
@@ -266,8 +293,17 @@ def create_analysis(
         result = pipeline.run(row.original_text, progress_cb=on_progress)
         _apply_result_to_orm(row, result)
         db.commit()
+        store_result(db, row.original_text, result, settings.cache_ttl_days)
         db.refresh(row)
         return _orm_to_response(row)
+    except LLMQuotaError as exc:
+        row.pipeline_status = "failed"
+        row.pipeline_stage = "quota"
+        row.error_message = str(exc)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)
+        ) from exc
     except LLMTimeoutError as exc:
         row.pipeline_status = "failed"
         row.pipeline_stage = "timeout"
@@ -514,8 +550,10 @@ def delete_analysis(analysis_id: str, db: Session = Depends(get_db)) -> dict:
     row = db.get(AnalysisORM, analysis_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Analysis not found.")
+    original_text = row.original_text
     db.delete(row)
     db.commit()
+    delete_cached(db, original_text)  # privacy: no derived copy survives deletion
     return {"deleted": True, "id": analysis_id}
 
 
