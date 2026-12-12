@@ -56,8 +56,14 @@ async function requestJson<T>(
     throw err;
   } finally {
     window.clearTimeout(timer);
-  }
 }
+}
+
+/** Wakes a sleeping free-tier backend (can take ~1 minute) and resolves when it answers. */
+export async function warmUpServer(): Promise<void> {
+  await requestJson<{ status: string }>("/api/health", {}, 75000);
+}
+
 
 export async function fetchCategories(): Promise<CategoryInfo[]> {
   return requestJson<CategoryInfo[]>("/api/categories");
@@ -174,3 +180,4 @@ async function _postBlob(
   }
   return res.blob();
 }
+
