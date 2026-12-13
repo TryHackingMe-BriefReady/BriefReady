@@ -35,6 +35,7 @@ class Settings:
     cache_ttl_days: int
     stale_job_minutes: int
 
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     raw_origins = os.getenv(

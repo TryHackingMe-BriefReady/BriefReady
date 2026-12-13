@@ -69,31 +69,29 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
   const selectedCount = questions.filter((q) => q.included).length;
   const holdBackCount = questions.length - selectedCount;
 
-  const holdBackCount = questions.length - selectedCount;
-
   return (
     <div className="space-y-4">
       {questions.length > 5 && (
         <p
           role="note"
-          className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-900"
+          className="rounded-lg border border-[#b3d5d4] bg-[#ddf3f1]/60 px-3 py-2 text-xs text-[#0a5f5e] dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200"
         >
           Ask-5-first: the {selectedCount} highest-impact questions are pre-selected so the
           client can answer quickly. {holdBackCount} more are ready to tick when you need them.
         </p>
       )}
       {/* Mode + Copy Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-slate-600">Copy format:</span>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+          <span className="text-xs font-medium text-slate-600">Format:</span>
+          <div className="inline-flex h-8 items-center rounded-lg border border-[#e2dfd7] bg-[#e9e7df] p-0.5 dark:border-slate-700 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => setCopyMode("client")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`h-7 rounded-md px-2.5 text-xs font-medium transition ${
                 copyMode === "client"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600"
+                  ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
+                  : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
               }`}
             >
               Client message
@@ -101,13 +99,13 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
             <button
               type="button"
               onClick={() => setCopyMode("internal")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              className={`h-7 rounded-md px-2.5 text-xs font-medium transition ${
                 copyMode === "internal"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600"
+                  ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
+                  : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
               }`}
             >
-              Internal (with quotes & tags)
+              Internal notes
             </button>
           </div>
         </div>
@@ -115,7 +113,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-medium text-white hover:bg-[#0a5f5e]"
         >
           {copied ? (
             <>
@@ -147,7 +145,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
               </div>
               <ul className="mt-2 divide-y divide-slate-100">
                 {grpItems.map((q) => (
-                  <li key={q.id} className="py-2.5">
+                  <li key={q.id} className="group py-3">
                     <div className="flex items-start gap-2.5">
                       <input
                         id={`q-include-${q.id}`}
@@ -195,16 +193,18 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                             >
                               {q.question}
                             </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                              <PriorityBadge priority={q.priority} />
-                              <span>
-                                {q.area} · {q.dimension.replace(/_/g, " ")}
-                              </span>
-                              {q.from_baseline && (
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
-                                  Category baseline
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <PriorityBadge priority={q.priority} />
+                                <span>
+                                  {q.area} · {q.dimension.replace(/_/g, " ")}
                                 </span>
-                              )}
+                                {q.from_baseline && (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
+                                    Baseline
+                                  </span>
+                                )}
+                              </div>
                               <select
                                 id={`q-status-${q.id}`}
                                 name={`qStatus-${q.id}`}
@@ -216,7 +216,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                                     e.target.value as QuestionStatus
                                   )
                                 }
-                                className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+                                className="h-6 rounded border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-700"
                               >
                                 <option value="not_sent">Not sent</option>
                                 <option value="sent">Sent to client</option>
@@ -234,7 +234,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
                             setEditText(q.question);
                           }}
                           aria-label="Edit question"
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          className="rounded p-1.5 text-slate-400 opacity-50 transition-opacity hover:bg-slate-100 hover:text-slate-700 group-hover:opacity-100 group-focus-within:opacity-100"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -249,7 +249,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
       </div>
 
       {/* Live Preview */}
-      <section className="rounded-xl border border-slate-200 bg-slate-900 p-4 text-slate-100">
+      <section className="rounded-xl border border-slate-200 bg-[#14213d] p-4 text-slate-100 dark:bg-slate-900">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Live Copy Preview ({copyMode === "client" ? "Client Message" : "Internal Notes"})
