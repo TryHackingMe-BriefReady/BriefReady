@@ -2,6 +2,7 @@ import type {
   AnalysisListItem,
   AnalysisPatchPayload,
   AnalysisResponse,
+  BaselineResponse,
   CategoryInfo,
   DevPlanAssessment,
   ProgressResponse,
@@ -121,6 +122,26 @@ export async function patchAnalysis(
     },
     timeoutMs
   );
+}
+
+/** Analyse a client's follow-up message (v2, v3, ...) against the locked baseline. */
+export async function addClientReply(
+  id: string,
+  replyText: string
+): Promise<AnalysisResponse> {
+  return requestJson<AnalysisResponse>(
+    `/api/analyses/${id}/replies`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reply_text: replyText }),
+    },
+    100000
+  );
+}
+
+/** Version 1 exactly as it was analysed, before any client reply was applied. */
+export async function getBaseline(id: string): Promise<BaselineResponse> {
+  return requestJson<BaselineResponse>(`/api/analyses/${id}/baseline`);
 }
 
 export async function deleteAnalysis(id: string): Promise<void> {

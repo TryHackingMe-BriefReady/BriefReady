@@ -19,6 +19,7 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  addClientReply,
   createAnalysis,
   deleteAnalysis,
   extractUploadedText,
@@ -36,6 +37,7 @@ import { DevPlanModal } from "./components/DevPlanModal";
 import { OriginalTextPane } from "./components/OriginalTextPane";
 import { PipelineStepper } from "./components/PipelineStepper";
 import { QuestionsTab } from "./components/QuestionsTab";
+import { RepliesTab } from "./components/RepliesTab";
 import { RecentBriefsDrawer } from "./components/RecentBriefsDrawer";
 import { SAMPLE_REQUESTS } from "./samples";
 import type {
@@ -65,7 +67,7 @@ const STAGE_LABELS: Record<string, string> = {
   completed: "Completed",
 };
 
-type RightTab = "audit" | "brief" | "checklist" | "questions";
+type RightTab = "audit" | "brief" | "checklist" | "questions" | "replies";
 type WorkspaceView = "review" | "diagram";
 
 export function App() {
@@ -99,6 +101,11 @@ export function App() {
   const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
   const [flashFindingId, setFlashFindingId] = useState<string | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  useEffect(() => {
+    setReplyError(null);
+  }, [analysis?.id]);
   const [serverState, setServerState] = useState<
     "checking" | "waking" | "ready" | "down"
   >("checking");
@@ -112,6 +119,7 @@ export function App() {
     brief: null,
     checklist: null,
     questions: null,
+    replies: null,
   });
 
   const showToast = (msg: string) => {
@@ -416,6 +424,28 @@ export function App() {
       { deliverables: next },
       "Failed to update deliverables checklist."
     );
+  };
+
+  /** Analyse a client's follow-up (v2, v3...) against the locked baseline. */
+  const handleAddReply = async (text: string): Promise<boolean> => {
+    if (!analysis) return false;
+    setReplySubmitting(true);
+    setReplyError(null);
+    try {
+      const updated = await addClientReply(analysis.id, text);
+      setAnalysis(updated);
+      showToast(`Client reply v${updated.current_version ?? 2} analysed`);
+      return true;
+    } catch (err) {
+      setReplyError(
+        err instanceof Error
+          ? err.message
+          : "Could not analyse the client reply. Please try again."
+      );
+      return false;
+    } finally {
+      setReplySubmitting(false);
+    }
   };
 
   const handleUpdateQuestions = async (next: QuestionItem[]) => {
@@ -964,6 +994,7 @@ export function App() {
                   activeFindingId={activeFindingId}
                   flashFindingId={flashFindingId}
                   rerunning={loading}
+                  locked={(analysis.replies?.length ?? 0) > 0}
                   maxChars={MAX_CHARS}
                   onSelectFinding={handleSelectFindingFromLeft}
                   onRerunWithText={runAnalysisForText}
@@ -1067,7 +1098,7 @@ export function App() {
                 <div
                   role="tablist"
                   aria-label="Review workspace sections"
-                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-800"
+                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-5 dark:border-slate-700 dark:bg-slate-800"
                 >
                   {(
                     [
@@ -1080,6 +1111,10 @@ export function App() {
                       {
                         id: "questions",
                         label: `Questions (${analysis.questions.filter((q) => q.included).length})`,
+                      },
+                      {
+                        id: "replies",
+                        label: `Replies (${analysis.replies?.length ?? 0})`,
                       },
                     ] as const
                   ).map((t, idx, allTabs) => (
@@ -1172,6 +1207,23 @@ export function App() {
                     <QuestionsTab
                       questions={analysis.questions}
                       onUpdateQuestions={handleUpdateQuestions}
+                    />
+                  </div>
+                )}
+
+                {activeTab === "replies" && (
+                  <div
+                    role="tabpanel"
+                    id="tabpanel-replies"
+                    aria-labelledby="tab-replies"
+                  >
+                    <RepliesTab
+                      analysis={analysis}
+                      submitting={replySubmitting}
+                      error={replyError}
+                      onSubmit={handleAddReply}
+                      onClearError={() => setReplyError(null)}
+                      onCopied={showToast}
                     />
                   </div>
                 )}

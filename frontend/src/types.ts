@@ -14,12 +14,17 @@ export interface Quote {
   end: number;
   verified: boolean;
   match?: "exact" | "folded";
+  /** 1 = original request (locked baseline); 2+ = a later client reply. */
+  version?: number;
 }
 
 export interface Resolution {
   state: ResolutionState;
   answer?: string | null;
   resolved_at?: string | null;
+  /** "client_reply" = resolved automatically from a verified quote in a client reply. */
+  source?: "developer" | "client_reply";
+  reply_version?: number | null;
 }
 
 export interface Finding {
@@ -36,6 +41,8 @@ export interface Finding {
   edited_by_user: boolean;
   evidence_strength?: "strong" | "review";
   evidence_flags?: string[];
+  /** 1 = found in the original request; 2+ = introduced by a client reply. */
+  origin_version?: number;
 }
 
 export interface RecommendedItem {
@@ -216,8 +223,95 @@ export interface AnalysisResponse {
   quotes_total_count: number;
   notices?: string[];
   source?: "llm" | "cache";
+  replies?: ReplyRecord[];
+  current_version?: number;
   created_at: string;
   updated_at: string;
+}
+
+export type ReplyAnswerStatus = "answered" | "partial" | "unanswered";
+
+export interface ReplyAnswerMatch {
+  question_id: string;
+  question: string;
+  dimension: string;
+  priority: PriorityLevel;
+  finding_id?: string | null;
+  kb_id?: string | null;
+  status: ReplyAnswerStatus;
+  answer_summary?: string | null;
+  quote?: Quote | null;
+  earlier_quotes: string[];
+  note?: string | null;
+}
+
+export interface ReplyChange {
+  finding_id: string;
+  kind: "added" | "changed";
+  dimension: string;
+  area: string;
+  status: FindingStatus;
+  statement: string;
+  quote: Quote;
+  scope_growth: boolean;
+  before_statement?: string | null;
+  before_quotes: string[];
+  before_version?: number | null;
+}
+
+export interface ReplyContradiction {
+  finding_id: string;
+  kind: "within_reply" | "against_earlier";
+  statement: string;
+  quotes: Quote[];
+  earlier_finding_id?: string | null;
+  earlier_statement?: string | null;
+  earlier_quotes: string[];
+}
+
+export interface ReadinessSnapshot {
+  status_label: string;
+  ready_signal: "clarification_needed" | "review_warnings" | "no_critical_blockers";
+  confirmed_count: number;
+  open_critical_count: number;
+  open_conflict_count: number;
+  open_unclear_count: number;
+  open_missing_count: number;
+}
+
+export interface ScopeDiffSummary {
+  added_count: number;
+  changed_count: number;
+  answered_count: number;
+  partial_count: number;
+  contradiction_count: number;
+  scope_growth_count: number;
+  open_questions_before: number;
+  open_questions_after: number;
+  readiness_before: ReadinessSnapshot;
+  readiness_after: ReadinessSnapshot;
+}
+
+export interface ReplyRecord {
+  id: string;
+  version: number;
+  reply_text: string;
+  created_at: string;
+  summary: ScopeDiffSummary;
+  answers: ReplyAnswerMatch[];
+  changes: ReplyChange[];
+  contradictions: ReplyContradiction[];
+  notices: string[];
+}
+
+export interface BaselineResponse {
+  analysis_id: string;
+  original_text: string;
+  findings: Finding[];
+  questions: QuestionItem[];
+  readiness: ReadinessSnapshot;
+  locked: boolean;
+  reply_count: number;
 }
 
 export interface ProgressResponse {

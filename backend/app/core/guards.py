@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AnalysisORM
+from app.models import AnalysisORM, ReplyORM
 
 _WINDOW_SECONDS = 600
 _hits: dict[str, deque[float]] = defaultdict(deque)
@@ -68,6 +68,29 @@ def check_daily_capacity(db: Session, max_daily: int) -> None:
         if _aware(r) >= since
     ]
     if len(used) >= max_daily:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=CAPACITY_MESSAGE
+        )
+
+
+def check_daily_reply_capacity(db: Session, max_daily: int) -> None:
+    """Client replies spend AI quota too, so they count against the same daily cap."""
+    if max_daily <= 0:
+        return
+    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    analyses = sum(
+        1
+        for r in db.execute(
+            select(AnalysisORM.created_at).where(AnalysisORM.source == "llm")
+        ).scalars()
+        if _aware(r) >= since
+    )
+    replies = sum(
+        1
+        for r in db.execute(select(ReplyORM.created_at)).scalars()
+        if _aware(r) >= since
+    )
+    if analyses + replies >= max_daily:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=CAPACITY_MESSAGE
         )

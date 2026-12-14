@@ -36,6 +36,8 @@ export function buildTextSegments(
   for (const f of findings) {
     if (f.status === "missing") continue;
     for (const q of f.quotes) {
+      // Quotes from a client reply (version 2+) index into the reply, not the original.
+      if ((q.version ?? 1) !== 1) continue;
       if (
         q.verified &&
         q.start >= 0 &&

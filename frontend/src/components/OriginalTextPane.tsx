@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Lock,
   Pencil,
   Play,
   Quote as QuoteIcon,
@@ -20,6 +21,8 @@ interface OriginalTextPaneProps {
   activeFindingId: string | null;
   flashFindingId: string | null;
   rerunning: boolean;
+  /** True once a client reply exists: version 1 is frozen and can no longer be edited. */
+  locked?: boolean;
   maxChars?: number;
   onSelectFinding: (findingId: string) => void;
   onRerunWithText: (updatedText: string) => Promise<void>;
@@ -44,6 +47,7 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
   activeFindingId,
   flashFindingId,
   rerunning,
+  locked = false,
   maxChars = 5000,
   onSelectFinding,
   onRerunWithText,
@@ -102,7 +106,17 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
             {quotesVerifiedCount}/{quotesTotalCount} verified
           </span>
 
-          {!isEditingInput && (
+          {locked && (
+            <span
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 text-[11px] font-medium text-slate-700"
+              title="Version 1 is locked now that the client has replied. Start a new analysis to change it."
+            >
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              v1 locked
+            </span>
+          )}
+
+          {!isEditingInput && !locked && (
             <button
               type="button"
               disabled={rerunning}

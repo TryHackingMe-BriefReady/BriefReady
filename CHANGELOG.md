@@ -2,7 +2,15 @@
 
 All notable improvements made during the BriefReady build are documented below.
 
-## Three Named Improvements
+## Round 3
+
+### Improvement 1: Client Reply (v2) with Scope Diff and Scope-Creep Detector
+- **What:** Inside an existing analysis, the **Replies** tab accepts the client's follow-up message. Version 1 stays a locked baseline (original text and v1 findings are never modified; a pre-reply snapshot is stored and served at `GET /api/analyses/{id}/baseline`). The reply is analysed with the same evidence rules: a model call proposes which open questions it answers and quotes the sentence, and code verifies every quote is a verbatim span of the reply (`reply_engine.py`, `reply_pipeline.py`). Only verified quotes resolve a question, and the resolution stores the client's own words. A **Scope Diff Summary** reports new requirements added, values changed (budget/timeline with different numbers), questions answered or partly answered, and new contradictions, each side by side with the earlier quote; new confirmed items in scope-growth dimensions are flagged **Possible scope growth**.
+- **Why:** After sending the questions, every freelancer asks "the client replied, now what?". The reply closes the discovery loop inside the app and gives quote-backed proof of scope creep before agreeing to extra work, without any email or WhatsApp integration.
+- **Files:** backend `app/core/reply_engine.py`, `app/pipeline/reply_pipeline.py`, `app/models.py` (`analysis_replies`), `app/api/routes.py`, `app/schemas.py`, `app/pipeline/prompts.py`, `app/providers/mock_provider.py`, `tests/test_client_reply.py`; frontend `components/RepliesTab.tsx`, `utils/replyDiff.ts`, `AuditTab.tsx` (version badges), `OriginalTextPane.tsx` (v1 locked), `utils/highlights.ts` (version-aware).
+- **Compatibility:** all new fields have defaults, so analyses saved before this change load unchanged; the new table is created automatically on startup.
+
+## Round 2: Three Named Improvements
 
 ### 1. Click-to-Highlight Evidence Trail (Bidirectional Quote Mapping)
 - **What:** Backend computes exact character `(start, end)` offsets in the immutable original text after whitespace normalization (`quote_verifier.py`), and the frontend splits the original text into atomic non-overlapping segments that handle overlapping quotes (`highlights.ts`, `OriginalTextPane.tsx`). Clicking a finding card or quote chip scrolls and flashes the exact span on the left; clicking a highlight jumps to and focuses the linked finding on the right.

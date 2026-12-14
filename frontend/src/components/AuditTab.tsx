@@ -23,6 +23,7 @@ import type {
 import {
   EvidenceBadge,
   PriorityBadge,
+  ReplyVersionBadge,
   ResolutionBadge,
   StatusBadge,
   evidenceFlagLabel,
@@ -229,6 +230,11 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 <ResolutionBadge state={f.resolution.state} />
               )}
               <EvidenceBadge flags={f.evidence_flags} />
+              <ReplyVersionBadge
+                originVersion={f.origin_version}
+                resolutionSource={f.resolution.source}
+                replyVersion={f.resolution.reply_version}
+              />
             </div>
             <p className="text-[11px] font-medium text-slate-500">
               {f.area} · {f.dimension.replace(/_/g, " ")}
@@ -325,7 +331,18 @@ export const AuditTab: React.FC<AuditTabProps> = ({
 
         {f.quotes.length > 0 && (
           <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {f.quotes.map((q, idx) => (
+            {f.quotes.map((q, idx) =>
+              (q.version ?? 1) > 1 ? (
+                <span
+                  key={`${f.id}-q-${idx}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-left text-[11px] text-amber-950"
+                  title={`From client reply v${q.version}. See the Replies tab.`}
+                >
+                  <QuoteIcon className="h-3 w-3 shrink-0 text-amber-500" />
+                  <span className="font-semibold">v{q.version}</span>
+                  <span className="italic">“{q.text}”</span>
+                </span>
+              ) : (
               <button
                 key={`${f.id}-q-${idx}`}
                 type="button"
@@ -336,7 +353,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 <QuoteIcon className="h-3 w-3 shrink-0 text-slate-400" />
                 <span className="italic">“{q.text}”</span>
               </button>
-            ))}
+              )
+            )}
           </div>
         )}
 
@@ -349,7 +367,11 @@ export const AuditTab: React.FC<AuditTabProps> = ({
 
         {f.resolution.state === "resolved" && f.resolution.answer && (
           <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-950">
-            <span className="font-semibold">Client Answer: </span>
+            <span className="font-semibold">
+              {f.resolution.source === "client_reply"
+                ? `Client reply v${f.resolution.reply_version ?? 2}: `
+                : "Client Answer: "}
+            </span>
             <span>{f.resolution.answer}</span>
           </div>
         )}
