@@ -9,6 +9,7 @@ import type {
   TextExtractResponse,
 } from "./types";
 import { ownerKey } from "./ownerKey";
+import { authHeader, clearToken, getToken } from "./token";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -34,6 +35,7 @@ export async function requestJson<T>(
       headers: {
         "Content-Type": "application/json",
         "X-Owner-Key": ownerKey(),
+        ...authHeader(),
         ...(init.headers || {}),
       },
     });
@@ -47,6 +49,10 @@ export async function requestJson<T>(
         }
       } catch {
         // ignore JSON parse error on error response
+      }
+      if (res.status === 401 && getToken() && path !== "/api/auth/signin") {
+        clearToken(); // expired session: continue as a guest
+        window.location.reload();
       }
       throw new ApiError(detail, res.status);
     }
@@ -217,7 +223,7 @@ async function _postBlob(
     const res = await fetch(url, {
       method: "POST",
       signal: controller.signal,
-      headers: { "Content-Type": "application/json", "X-Owner-Key": ownerKey() },      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "X-Owner-Key": ownerKey(), ...authHeader() },      body: JSON.stringify(body),
     });
     if (!res.ok) {
       let msg = `Failed to generate ${label} (${res.status})`;

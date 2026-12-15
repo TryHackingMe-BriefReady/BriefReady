@@ -31,6 +31,7 @@ from app.core.guards import (
     check_daily_capacity,
     check_daily_reply_capacity,
     check_rate_limit,
+    purge_guest_analyses,
     client_ip,
     expire_if_stale,
 )
@@ -385,6 +386,7 @@ def create_analysis(
     db: Session = Depends(get_db),
 ) -> AnalysisResponse:
     settings = get_settings()
+    purge_guest_analyses(db)  # always-on hosts rarely restart
 
     # 1) Identical request already analysed: answer instantly, spending no LLM quota.
     cached = get_cached_result(db, payload.original_text, settings.cache_ttl_days)

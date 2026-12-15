@@ -8,10 +8,11 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import database
+from app.api.auth_routes import router as auth_router
 from app.api.routes import router as api_router
 from app.api.share_routes import router as share_router
 from app.config import get_settings 
-from app.core.guards import purge_old_failed, sweep_stale_jobs
+from app.core.guards import purge_guest_analyses, purge_old_failed, sweep_stale_jobs
 from app.database import init_db
 
 
@@ -24,6 +25,7 @@ async def lifespan(_app: FastAPI):
     try:
         sweep_stale_jobs(db, get_settings().stale_job_minutes)
         purge_old_failed(db)
+        purge_guest_analyses(db)
     finally:
         db.close()
     yield
@@ -58,6 +60,7 @@ def create_app() -> FastAPI:
         
     app.include_router(api_router)
     app.include_router(share_router)
+    app.include_router(auth_router)
     return app
 
 

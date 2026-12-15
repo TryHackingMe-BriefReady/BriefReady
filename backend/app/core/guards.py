@@ -96,6 +96,27 @@ def check_daily_reply_capacity(db: Session, max_daily: int) -> None:
         )
 
 
+
+def purge_guest_analyses(db: Session, hours: int = 24) -> None:
+    """Guests keep no history: drop their briefs after a day without changes.
+
+    Rows with no owner at all (created before owner keys) are left alone.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    rows = db.execute(
+        select(AnalysisORM).where(
+            AnalysisORM.owner_hash.is_not(None),
+            ~AnalysisORM.owner_hash.startswith("user:"),
+            AnalysisORM.updated_at < cutoff,
+        )
+    ).scalars().all()
+    for row in rows:
+        db.query(ReplyORM).filter(ReplyORM.analysis_id == row.id).delete()
+        db.delete(row)
+    if rows:
+        db.commit()
+
+
 def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
