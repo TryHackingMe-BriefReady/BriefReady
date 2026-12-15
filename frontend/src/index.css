@@ -104,3 +104,12 @@ html.dark select {
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.5);
   }
 }
+
+/* Phones: iOS zooms into fields with text under 16px. */
+@media (max-width: 640px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

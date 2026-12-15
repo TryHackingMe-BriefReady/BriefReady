@@ -735,7 +735,7 @@ export const DevFlowTab: React.FC<DevFlowTabProps> = ({
                     width: `${CARD_WIDTH}px`,
                     minHeight: `${CARD_HEIGHT}px`,
                   }}
-                  className={`absolute z-20 overflow-hidden rounded-2xl shadow-md select-none transition-shadow ${
+                  className={`absolute z-20 touch-none overflow-hidden rounded-2xl shadow-md select-none transition-shadow ${
                     st.border
                   } ${
                     activeTool === "arrow"
