@@ -9,9 +9,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import database
 from app.api.auth_routes import router as auth_router
+from app.api.handoff_routes import router as handoff_router
 from app.api.routes import router as api_router
 from app.api.share_routes import router as share_router
-from app.config import get_settings 
+from app.config import get_settings
 from app.core.guards import purge_guest_analyses, purge_old_failed, sweep_stale_jobs
 from app.database import init_db
 
@@ -57,10 +58,11 @@ def create_app() -> FastAPI:
             "Referrer-Policy", "strict-origin-when-cross-origin"
         )
         return response
-        
+
     app.include_router(api_router)
     app.include_router(share_router)
     app.include_router(auth_router)
+    app.include_router(handoff_router)
     return app
 
 
