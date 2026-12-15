@@ -8,6 +8,7 @@ import type {
   ProgressResponse,
   TextExtractResponse,
 } from "./types";
+import { ownerKey } from "./ownerKey";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -19,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = 50000
@@ -32,6 +33,7 @@ async function requestJson<T>(
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
+        "X-Owner-Key": ownerKey(),
         ...(init.headers || {}),
       },
     });
@@ -215,8 +217,7 @@ async function _postBlob(
     const res = await fetch(url, {
       method: "POST",
       signal: controller.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "X-Owner-Key": ownerKey() },      body: JSON.stringify(body),
     });
     if (!res.ok) {
       let msg = `Failed to generate ${label} (${res.status})`;

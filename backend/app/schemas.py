@@ -75,6 +75,8 @@ class Finding(BaseModel):
     evidence_flags: list[str] = Field(default_factory=list)
     # 1 = found in the original request; 2+ = introduced by a later client reply.
     origin_version: int = Field(default=1, ge=1)
+    # True once the client has confirmed it through a share link.
+    client_confirmed: bool = False
 
     @model_validator(mode="after")
     def _validate_evidence_rules(self) -> "Finding":

@@ -24,6 +24,7 @@ class AnalysisORM(Base):
         String(36), primary_key=True, default=lambda: str(uuid4())
     )
     original_text: Mapped[str] = mapped_column(Text, nullable=False)
+    owner_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     # Classification metadata
     category: Mapped[str] = mapped_column(String(64), nullable=False, default="general")

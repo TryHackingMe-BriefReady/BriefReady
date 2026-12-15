@@ -14,6 +14,8 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session, object_session
 
+
+from app.api.owner import owner_hash, require_owner
 from app.config import get_settings
 from app.core.derived_signals import (
     build_brief_sections,
@@ -78,7 +80,9 @@ from app.schemas import (
     VerificationWarning,
 )
 
-router = APIRouter(prefix="/api", tags=["briefready"])
+router = APIRouter(
+    prefix="/api", tags=["briefready"], dependencies=[Depends(require_owner)]
+)
 logger = logging.getLogger(__name__)
 
 
@@ -316,12 +320,17 @@ def extract_uploaded_text(payload: TextExtractRequest) -> TextExtractResponse:
 
 @router.get("/analyses", response_model=list[AnalysisListItem])
 def list_analyses(
+    request: Request,
     limit: int = Query(default=20, ge=1, le=50),
     q: str = Query(default="", max_length=120),
     db: Session = Depends(get_db),
 ) -> list[AnalysisListItem]:
+    owner = owner_hash(request)
+    if owner is None:
+        return []
     rows = (
         db.query(AnalysisORM)
+        .filter(AnalysisORM.owner_hash == owner)
         .order_by(AnalysisORM.updated_at.desc())
         .limit(100 if q.strip() else limit)
         .all()
@@ -384,6 +393,7 @@ def create_analysis(
             id=str(uuid4()),
             original_text=payload.original_text,
             source="cache",
+            owner_hash=owner_hash(request),
             brief=_empty_brief(),
         )
         _apply_result_to_orm(cached_row, cached)
@@ -400,6 +410,7 @@ def create_analysis(
     row = AnalysisORM(
         id=analysis_id,
         original_text=payload.original_text,
+        owner_hash=owner_hash(request),
         pipeline_status="running",
         pipeline_stage="validating_input",
         pipeline_step=1,
@@ -560,6 +571,7 @@ def patch_analysis(
                 new_statement = p.statement.strip()
                 updates["statement"] = new_statement
                 updates["edited_by_user"] = True
+                updates["client_confirmed"] = False  # the client saw the old wording
                 if f.status in ("confirmed", "conflicting"):
                     # Re-check support so fixing flagged wording clears the review badge.
                     flags = assess_evidence(new_statement, [q.text for q in f.quotes])
@@ -717,8 +729,18 @@ def add_client_reply(
         )
     check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
     check_daily_reply_capacity(db, settings.max_daily_analyses)
+    return apply_reply(db, row, payload.reply_text, 2 + len(existing_replies))
 
-    version = 2 + len(existing_replies)
+
+def apply_reply(
+    db: Session,
+    row: AnalysisORM,
+    reply_text: str,
+    version: int,
+    direct_answers: dict[str, str] | None = None,
+) -> AnalysisResponse:
+    """Run a client's message through the reply engine and save the outcome."""
+    settings = get_settings()
     findings = [Finding.model_validate(f) for f in (row.findings or [])]
     recommended = [RecommendedItem.model_validate(r) for r in (row.recommended or [])]
     deliverables = [DeliverableItem.model_validate(d) for d in (row.deliverables or [])]
@@ -750,11 +772,12 @@ def add_client_reply(
     try:
         provider = get_llm_provider(settings)
         outcome = ReplyPipeline(provider=provider, settings=settings).run(
-            reply_text=payload.reply_text,
+            reply_text=reply_text,
             version=version,
             findings=findings,
             recommended=recommended,
             questions=questions,
+            direct_answers=direct_answers,
         )
     except LLMQuotaError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
@@ -805,7 +828,7 @@ def add_client_reply(
         ReplyORM(
             analysis_id=row.id,
             version=version,
-            reply_text=payload.reply_text,
+            reply_text=reply_text,
             baseline=baseline_snapshot,
             result=result,
         )

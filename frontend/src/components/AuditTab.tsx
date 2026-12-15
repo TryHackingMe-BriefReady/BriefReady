@@ -225,6 +225,11 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={f.status} />
+              {f.client_confirmed && (
+                <span className="rounded-full bg-[#d8f0e4] px-2 py-0.5 text-[11px] font-semibold text-[#0f5132] dark:bg-emerald-950/60 dark:text-emerald-200">
+                  Client-confirmed
+                </span>
+              )}
               {f.status !== "confirmed" && <PriorityBadge priority={f.priority} />}
               {f.resolution.state !== "open" && (
                 <ResolutionBadge state={f.resolution.state} />

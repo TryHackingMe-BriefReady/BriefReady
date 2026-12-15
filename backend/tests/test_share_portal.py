@@ -1,0 +1,84 @@
+"""Improvement 2: share links, client submission and browser-key privacy."""
+
+from __future__ import annotations
+
+ME = {"X-Owner-Key": "a" * 40}
+OTHER = {"X-Owner-Key": "b" * 40}
+TEXT = (
+    "Need a simple one-page static website for our bakery soon. Flexible budget. "
+    "Maybe a gallery and contact form."
+)
+
+
+def _setup(client):
+    a = client.post("/api/analyses", json={"original_text": TEXT}, headers=ME).json()
+    token = client.post(f"/api/analyses/{a['id']}/share", headers=ME).json()["token"]
+    return a, token
+
+
+def test_client_view_has_no_internal_fields(api_client):
+    a, token = _setup(api_client)
+    res = api_client.get(f"/api/share/{token}")  # no owner key, no login
+    assert res.status_code == 200
+    assert set(res.json()) == {
+        "title", "objective", "confirmed", "deliverables",
+        "out_of_scope", "questions", "submitted",
+    }
+    assert all(set(q) == {"id", "priority", "question"} for q in res.json()["questions"])
+    assert a["id"] not in res.text
+
+
+def test_answers_reach_developer_with_badge_and_v1_is_locked(api_client):
+    a, token = _setup(api_client)
+    q = api_client.get(f"/api/share/{token}").json()["questions"][0]
+    body = {"answers": [{"question_id": q["id"], "answer": "Our budget is $3000."}]}
+    res = api_client.post(f"/api/share/{token}", json=body)
+    assert res.status_code == 200, res.text
+    assert res.json()["submitted"] is True
+
+    after = api_client.get(f"/api/analyses/{a['id']}", headers=ME).json()
+    reply = after["replies"][0]
+    answer = next(x for x in reply["answers"] if x["question_id"] == q["id"])
+    assert answer["status"] == "answered"
+    assert answer["quote"]["text"] == "Our budget is $3000."
+    assert any(f["client_confirmed"] for f in after["findings"])
+    base = api_client.get(f"/api/analyses/{a['id']}/baseline", headers=ME).json()
+    assert [f["statement"] for f in base["findings"]] == [
+        f["statement"] for f in a["findings"]
+    ]
+    assert api_client.post(f"/api/share/{token}", json=body).status_code == 409
+
+
+def test_confirm_without_answers_adds_no_reply(api_client):
+    a, token = _setup(api_client)
+    assert api_client.post(f"/api/share/{token}", json={}).status_code == 200
+    after = api_client.get(f"/api/analyses/{a['id']}", headers=ME).json()
+    assert after["replies"] == []
+
+
+def test_revoked_and_wrong_tokens_are_not_found(api_client):
+    a, token = _setup(api_client)
+    api_client.delete(f"/api/analyses/{a['id']}/share", headers=ME)
+    for t in (token, "nope"):
+        assert api_client.get(f"/api/share/{t}").status_code == 404
+        assert api_client.post(f"/api/share/{t}", json={}).status_code == 404
+
+
+def test_other_browser_sees_nothing(api_client):
+    a, _ = _setup(api_client)
+    assert len(api_client.get("/api/analyses", headers=ME).json()) == 1
+    for headers in (OTHER, {}):
+        assert api_client.get("/api/analyses", headers=headers).json() == []
+        url = f"/api/analyses/{a['id']}"
+        assert api_client.get(url, headers=headers).status_code == 404
+        assert api_client.delete(url, headers=headers).status_code == 404
+        assert api_client.post(f"{url}/share", headers=headers).status_code == 404
+
+
+def test_not_sure_keeps_the_question_open(api_client):
+    a, token = _setup(api_client)
+    q = api_client.get(f"/api/share/{token}").json()["questions"][0]
+    body = {"answers": [{"question_id": q["id"], "answer": "Not sure yet."}]}
+    assert api_client.post(f"/api/share/{token}", json=body).status_code == 200
+    after = api_client.get(f"/api/analyses/{a['id']}", headers=ME).json()
+    assert q["id"] in [x["id"] for x in after["questions"]]

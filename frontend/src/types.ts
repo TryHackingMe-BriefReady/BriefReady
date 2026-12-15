@@ -43,6 +43,7 @@ export interface Finding {
   evidence_flags?: string[];
   /** 1 = found in the original request; 2+ = introduced by a client reply. */
   origin_version?: number;
+  client_confirmed?: boolean;
 }
 
 export interface RecommendedItem {

@@ -39,6 +39,7 @@ import { PipelineStepper } from "./components/PipelineStepper";
 import { QuestionsTab } from "./components/QuestionsTab";
 import { RepliesTab } from "./components/RepliesTab";
 import { RecentBriefsDrawer } from "./components/RecentBriefsDrawer";
+import { SharePanel } from "./components/SharePanel";
 import { SAMPLE_REQUESTS } from "./samples";
 import type {
   AnalysisResponse,
@@ -1094,6 +1095,13 @@ export function App() {
                   </div>
                 </div>
 
+
+                <SharePanel
+                  analysisId={analysis.id}
+                  onRefresh={async () => setAnalysis(await getAnalysis(analysis.id))}
+                  onNotify={showToast}
+                />
+
                 {/* Right-Pane Tabs */}
                 <div
                   role="tablist"
@@ -1331,8 +1339,12 @@ export function App() {
                 exposed to the browser.
               </li>
               <li>
-                No email, chat or file integrations are enabled, and nothing is ever
-                sent to your client automatically.
+                Your briefs are private to this browser. Clearing browser data removes
+                your access to them.
+              </li>
+              <li>
+                Nothing is sent to your client automatically. A client link shows them a
+                reduced view, and you can turn it off at any time.
               </li>
               <li>
                 Click <strong>Delete My Data</strong> at any time to permanently

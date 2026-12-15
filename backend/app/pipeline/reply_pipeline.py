@@ -10,6 +10,7 @@ Flow (two parallel model calls, everything else is code):
 
 from __future__ import annotations
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -57,8 +58,12 @@ from app.schemas import (
 
 MAX_QUESTIONS_SENT_TO_MODEL = 30
 MAX_EARLIER_SENT_TO_MODEL = 40
-
-
+# A portal answer like this must leave the question open.
+NON_ANSWER = re.compile(
+    r"^\W*(i('|\u2019)?m |i am |we('|\u2019)?re |we are )?(not sure|unsure|no idea|tbd|tbc|"
+    r"(i |we )?(do not|don('|\u2019)?t) know|(i|we)('|\u2019)?ll (confirm|decide|check))\b",
+    re.IGNORECASE,
+)
 @dataclass
 class ReplyOutcome:
     findings: list[Finding]
@@ -171,6 +176,7 @@ class ReplyPipeline:
         findings: list[Finding],
         recommended: list[RecommendedItem],
         questions: list[QuestionItem],
+        direct_answers: dict[str, str] | None = None,
     ) -> ReplyOutcome:
         findings_by_id = {f.id: f for f in findings}
         rec_by_kb = {r.kb_id: r for r in recommended}
@@ -178,6 +184,9 @@ class ReplyPipeline:
 
         # What the model is asked about -------------------------------------------------
         asked = questions[:MAX_QUESTIONS_SENT_TO_MODEL]
+        direct = direct_answers or {}
+        # A portal answer may belong to a question beyond the model's limit.
+        asked += [q for q in questions[len(asked) :] if q.id in direct]
         q_payload: list[dict] = []
         for q in asked:
             ctx = ""
@@ -230,7 +239,13 @@ class ReplyPipeline:
             status = "unanswered"
             summary: str | None = None
             note: str | None = None
-            if raw is not None and raw.status in ("answered", "partial"):
+            if q.id in direct:
+                # The client typed this into this question's box: no AI matching needed.
+                vq = verify_reply_quote(reply_text, direct[q.id], version, norm_map)
+                if vq is not None:
+                    status = "partial" if NON_ANSWER.match(direct[q.id]) else "answered"
+                    summary = direct[q.id][:200]
+            elif direct_answers is None and raw is not None and raw.status in ("answered", "partial"):
                 vq = verify_reply_quote(reply_text, raw.quote, version, norm_map)
                 if vq is None:
                     unverified += 1
