@@ -68,11 +68,31 @@ sequenceDiagram
 - `GET /api/analyses/{id}`
 - `GET /api/analyses/{id}/progress` (JSON polling or `?stream=true` SSE)
 - `PATCH /api/analyses/{id}` (finding edits, resolve/defer, brief/checklist/question edits, category override re-running steps 5–8 only)
-- `DELETE /api/analyses/{id}`
+- `DELETE /api/analyses/{id}` (also removes its client replies)
+- `POST /api/analyses/{id}/replies` (analyse a client follow-up message against the locked v1 baseline; see *Client Reply (v2)* below)
+- `GET /api/analyses/{id}/baseline` (version 1 exactly as originally analysed, before any reply)
 - `POST /api/extract-text` (extract text safely from uploaded `.txt`, `.md`, or `.docx` files)
 - `GET /api/analyses/{id}/dev-plan` & `POST /api/analyses/{id}/dev-plan/pdf|docx` & `POST /api/analyses/{id}/dev-diagram/pdf`
+- `POST /api/analyses/{id}/share`, `GET /api/analyses/{id}/share`, `DELETE /api/analyses/{id}/share` (create, read and turn off the client link)
+- `GET /api/share/{token}` & `POST /api/share/{token}` (public client view and submission; no signup)
 - `GET /api/categories`
 - `GET /api/health`
+
+### Client Reply (v2) & Scope Diff
+
+Closes the discovery loop: after you send the questions, paste the client's answer into the **Replies** tab.
+
+- **Version 1 is a locked baseline.** The original text and every v1 finding's statement and quotes never change; a snapshot of the pre-reply state is stored with each reply (`GET /api/analyses/{id}/baseline`). Once a reply exists, "Edit & Re-run" is hidden for that analysis.
+- **Answers need verified evidence.** The model proposes which open questions the reply answers and quotes the sentence. Code verifies the quote is a verbatim span of the reply (offsets stored); an unverifiable quote is ignored and the question stays open. A resolved finding stores the client's own words as its answer.
+- **Scope Diff Summary** (per reply): new requirements added, values changed (budget/timeline with different numbers), questions answered or partly answered, and new contradictions (within the reply, or against an earlier confirmed requirement), each shown side by side with the earlier quote. New confirmed items in scope-growth dimensions (features, pages, integrations, payments, roles, ...) are flagged **Possible scope growth**.
+- **Changed values become conflicts** the developer must resolve before estimating, so a client's silent budget or deadline change cannot slip through.
+- The brief, checklist, questions, readiness signal and dev flow are rebuilt from the updated findings; user edits are preserved. Up to 5 replies per analysis. Replies count against the same rate limit and daily AI cap as analyses.
+- Implementation: `app/pipeline/reply_pipeline.py` (two parallel model calls: extract + match), `app/core/reply_engine.py` (quote verification, similarity and change rules, all deterministic), `analysis_replies` table (created automatically on startup, no manual migration), `frontend/src/components/RepliesTab.tsx`.
+
+### Client Portal & Privacy
+
+- **Share client link** creates `/share/{token}` (unguessable, revocable, no signup). The client sees the clean brief, the out-of-scope list and the ticked questions only. Their answers are applied through the same reply engine as a pasted reply, so every resolution still carries a verified quote and a **Client-confirmed** badge. Each link takes one submission; create a new link for another round.
+- **Private by default:** every analysis is owned by a key held in the browser, sent as `X-Owner-Key`; History and all `/api/analyses/{id}/...` routes only answer the owner. Analyses created before owner keys existed stay reachable by id but are not listed.
 
 ---
 
@@ -164,10 +184,11 @@ npm run build
 ## Known Limitations & Roadmap
 
 - **Current Limitations:**
-  - Single-request workspace (no multi-turn email thread ingestion or external integrations by design).
+  - Follow-up replies are pasted manually (no email/WhatsApp integration by design); at most 5 replies per analysis.
+  - Reply matching depends on the language model for deciding which question a sentence answers; code guarantees the quote is verbatim, not that the model's reading is right, so every resolution shows its evidence for the developer to check.
+  - Cross-version contradiction detection covers clear conflicts and budget/timeline value changes, not every subtle inconsistency.
   - Quote matching verifies exact or typographically normalized spans in the unmodified request; paraphrased or ungrounded LLM claims are intentionally flagged for review or downgraded to `missing` (`Unverified:`).
+  - Each client link takes one submission; a client's answers are matched to the question they were typed under, while the free-text note goes through the model like a pasted reply.
   - Default SQLite database is single-node; use PostgreSQL (`DATABASE_URL`) for multi-worker production hosting.
 - **Roadmap:**
-  - Multi-revision comparison (diffing v1 client email vs. v2 follow-up reply).
-  - Shareable read-only client sign-off view.
   - Additional domain KB packs (SaaS MVP, mobile apps, internal admin tools).
