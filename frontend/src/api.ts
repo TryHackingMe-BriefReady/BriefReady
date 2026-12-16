@@ -2,11 +2,13 @@ import type {
   AnalysisListItem,
   AnalysisPatchPayload,
   AnalysisResponse,
+  BaselineResponse,
   CategoryInfo,
   DevPlanAssessment,
   ProgressResponse,
   TextExtractResponse,
 } from "./types";
+import { ownerKey } from "./ownerKey";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -18,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = 50000
@@ -31,6 +33,7 @@ async function requestJson<T>(
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
+        "X-Owner-Key": ownerKey(),
         ...(init.headers || {}),
       },
     });
@@ -123,6 +126,26 @@ export async function patchAnalysis(
   );
 }
 
+/** Analyse a client's follow-up message (v2, v3, ...) against the locked baseline. */
+export async function addClientReply(
+  id: string,
+  replyText: string
+): Promise<AnalysisResponse> {
+  return requestJson<AnalysisResponse>(
+    `/api/analyses/${id}/replies`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reply_text: replyText }),
+    },
+    100000
+  );
+}
+
+/** Version 1 exactly as it was analysed, before any client reply was applied. */
+export async function getBaseline(id: string): Promise<BaselineResponse> {
+  return requestJson<BaselineResponse>(`/api/analyses/${id}/baseline`);
+}
+
 export async function deleteAnalysis(id: string): Promise<void> {
   await requestJson<{ deleted: boolean }>(`/api/analyses/${id}`, {
     method: "DELETE",
@@ -194,7 +217,7 @@ async function _postBlob(
     const res = await fetch(url, {
       method: "POST",
       signal: controller.signal,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Owner-Key": ownerKey() },
       body: JSON.stringify(body),
     });
     if (!res.ok) {
