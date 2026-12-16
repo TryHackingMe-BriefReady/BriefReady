@@ -337,6 +337,7 @@ def test_list_analyses_search_and_extract_text_endpoint(api_client) -> None:
     import io
     from docx import Document
 
+    api_client.headers["X-Owner-Key"] = "t" * 40
     c1 = api_client.post(
         "/api/analyses",
         json={"original_text": "Build an online store for artisanal coffee beans."},

@@ -24,6 +24,7 @@ class AnalysisORM(Base):
         String(36), primary_key=True, default=lambda: str(uuid4())
     )
     original_text: Mapped[str] = mapped_column(Text, nullable=False)
+    owner_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     # Classification metadata
     category: Mapped[str] = mapped_column(String(64), nullable=False, default="general")
@@ -77,6 +78,28 @@ class AnalysisORM(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+
+class ReplyORM(Base):
+    """A client follow-up message (v2, v3, ...) analysed against a locked baseline.
+
+    ``baseline`` is a snapshot of the analysis state taken immediately BEFORE this reply
+    was applied. The first reply's snapshot is therefore the untouched version 1.
+    """
+
+    __tablename__ = "analysis_replies"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid4())
+    )
+    analysis_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    reply_text: Mapped[str] = mapped_column(Text, nullable=False)
+    baseline: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    result: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
     )
 
 
