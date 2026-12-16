@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import database
 from app.api.routes import router as api_router
+from app.api.share_routes import router as share_router
 from app.config import get_settings
 from app.core.guards import purge_old_failed, sweep_stale_jobs
 from app.database import init_db
@@ -56,6 +57,7 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(api_router)
+    app.include_router(share_router)
     return app
 
 
