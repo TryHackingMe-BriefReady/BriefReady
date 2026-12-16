@@ -27,6 +27,8 @@ class Quote(BaseModel):
     end: int = Field(default=-1)
     verified: bool = Field(default=False)
     match: Literal["exact", "folded"] = "exact"
+    # 1 = the original request (locked baseline); 2+ = a later client reply.
+    version: int = Field(default=1, ge=1)
 
     @model_validator(mode="after")
     def _validate_verified_offsets(self) -> "Quote":
@@ -44,6 +46,9 @@ class Resolution(BaseModel):
     state: ResolutionState = "open"
     answer: str | None = None
     resolved_at: datetime | None = None
+    # "client_reply" = resolved automatically from a verified quote in a client reply.
+    source: Literal["developer", "client_reply"] = "developer"
+    reply_version: int | None = None
 
     @model_validator(mode="after")
     def _validate_resolution_answer(self) -> "Resolution":
@@ -68,6 +73,10 @@ class Finding(BaseModel):
     edited_by_user: bool = False
     evidence_strength: Literal["strong", "review"] = "strong"
     evidence_flags: list[str] = Field(default_factory=list)
+    # 1 = found in the original request; 2+ = introduced by a later client reply.
+    origin_version: int = Field(default=1, ge=1)
+    # True once the client has confirmed it through a share link.
+    client_confirmed: bool = False
 
     @model_validator(mode="after")
     def _validate_evidence_rules(self) -> "Finding":
@@ -280,6 +289,137 @@ class DiagramPdfExportRequest(BaseModel):
     diagram_png_base64: str = Field(..., min_length=1)
 
 
+MAX_REPLY_CHARS = 5000
+MAX_REPLIES_PER_ANALYSIS = 5
+
+ReplyAnswerStatus = Literal["answered", "partial", "unanswered"]
+ReplyChangeKind = Literal["added", "changed"]
+ReplyContradictionKind = Literal["within_reply", "against_earlier"]
+
+
+class ReplyAnswerMatch(BaseModel):
+    """How one open v1 question fared against the client's reply."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str
+    question: str
+    dimension: str
+    priority: PriorityLevel
+    finding_id: str | None = None
+    kb_id: str | None = None
+    status: ReplyAnswerStatus
+    # Short AI-written helper text. The authoritative evidence is the verified quote.
+    answer_summary: str | None = None
+    quote: Quote | None = None
+    earlier_quotes: list[str] = Field(default_factory=list)
+    note: str | None = None
+
+
+class ReplyChange(BaseModel):
+    """A requirement that is new (added) or different (changed) compared with v1."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    finding_id: str
+    kind: ReplyChangeKind
+    dimension: str
+    area: str
+    status: FindingStatus
+    statement: str
+    quote: Quote
+    scope_growth: bool = False
+    before_statement: str | None = None
+    before_quotes: list[str] = Field(default_factory=list)
+    # Which version the earlier value came from (1 = original request, 2+ = a reply).
+    before_version: int | None = None
+
+
+class ReplyContradiction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    finding_id: str
+    kind: ReplyContradictionKind
+    statement: str
+    quotes: list[Quote] = Field(default_factory=list)
+    earlier_finding_id: str | None = None
+    earlier_statement: str | None = None
+    earlier_quotes: list[str] = Field(default_factory=list)
+
+
+class ReadinessSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status_label: str
+    ready_signal: Literal["clarification_needed", "review_warnings", "no_critical_blockers"]
+    confirmed_count: int = 0
+    open_critical_count: int = 0
+    open_conflict_count: int = 0
+    open_unclear_count: int = 0
+    open_missing_count: int = 0
+
+
+class ScopeDiffSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    added_count: int = 0
+    changed_count: int = 0
+    answered_count: int = 0
+    partial_count: int = 0
+    contradiction_count: int = 0
+    scope_growth_count: int = 0
+    open_questions_before: int = 0
+    open_questions_after: int = 0
+    readiness_before: ReadinessSnapshot
+    readiness_after: ReadinessSnapshot
+
+
+class ReplyRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    version: int
+    reply_text: str
+    created_at: datetime
+    summary: ScopeDiffSummary
+    answers: list[ReplyAnswerMatch] = Field(default_factory=list)
+    changes: list[ReplyChange] = Field(default_factory=list)
+    contradictions: list[ReplyContradiction] = Field(default_factory=list)
+    notices: list[str] = Field(default_factory=list)
+
+
+class ReplyCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reply_text: str
+
+    @field_validator("reply_text")
+    @classmethod
+    def _validate_reply_text(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("Client reply text cannot be empty.")
+        if len(value) > MAX_REPLY_CHARS:
+            raise ValueError(
+                f"Client reply exceeds maximum length of {MAX_REPLY_CHARS} characters "
+                f"(received {len(value)})."
+            )
+        return value
+
+
+class BaselineResponse(BaseModel):
+    """The locked version-1 state exactly as it was before any client reply."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    analysis_id: str
+    original_text: str
+    findings: list[Finding]
+    questions: list[QuestionItem]
+    readiness: ReadinessSnapshot
+    locked: bool
+    reply_count: int
+
+
 class AnalysisCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -364,6 +504,8 @@ class AnalysisResponse(BaseModel):
     source: Literal["llm", "cache"] = "llm"
     quotes_verified_count: int
     quotes_total_count: int
+    replies: list[ReplyRecord] = Field(default_factory=list)
+    current_version: int = 1
     created_at: datetime
     updated_at: datetime
 
