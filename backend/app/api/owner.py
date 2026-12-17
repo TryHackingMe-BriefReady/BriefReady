@@ -8,12 +8,16 @@ import hmac
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.api.auth_routes import current_user_id
 from app.database import get_db
 from app.models import AnalysisORM
 
 
 def owner_hash(request: Request) -> str | None:
-    """SHA-256 of the X-Owner-Key header; None if absent or too short to be unguessable."""
+    """Who owns new rows: "user:<id>" when signed in, else the guest key's hash."""
+    user_id = current_user_id(request)
+    if user_id:
+        return f"user:{user_id}"
     key = request.headers.get("x-owner-key", "").strip()
     return hashlib.sha256(key.encode()).hexdigest() if len(key) >= 32 else None
 
