@@ -48,6 +48,30 @@ class LLMKBComparisonOutput(BaseModel):
     comparisons: list[LLMKBComparisonItem] = Field(default_factory=list)
 
 
+class LLMReplyAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(..., min_length=1)
+    status: Literal["answered", "partial", "unanswered"]
+    answer_summary: str | None = None
+    quote: str | None = None
+
+
+class LLMReplyContradiction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    finding_id: str = Field(..., min_length=1)
+    explanation: str | None = None
+    quote: str | None = None
+
+
+class LLMReplyMatchOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: list[LLMReplyAnswer] = Field(default_factory=list)
+    contradictions: list[LLMReplyContradiction] = Field(default_factory=list)
+
+
 class LLMQuestionPhrase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

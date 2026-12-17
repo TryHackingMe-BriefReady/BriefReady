@@ -115,3 +115,37 @@ def build_questions_prompts(
         f"{wrap_client_data(original_text)}"
     )
     return system_prompt, user_prompt
+
+
+def build_reply_match_prompts(
+    reply_text: str,
+    open_questions: list[dict],
+    earlier_confirmed: list[dict],
+) -> tuple[str, str]:
+    """Prompt that matches a client's follow-up message to open questions.
+
+    The reply is wrapped as untrusted data (same framing as the original request).
+    Only verbatim quotes are accepted back; code verifies every one of them.
+    """
+    system_prompt = (
+        f"{SECURITY_SYSTEM_GUARD}\n"
+        "The client has sent a FOLLOW-UP message inside <CLIENT_REQUEST_DATA>. "
+        "Decide, for each question in <OPEN_QUESTIONS>, whether the follow-up answers it.\n"
+        "- status 'answered': the follow-up states a concrete answer. quote MUST be a "
+        "verbatim span of the follow-up that contains the answer.\n"
+        "- status 'partial': the follow-up touches the topic but is still vague or incomplete. "
+        "quote MUST be the verbatim span.\n"
+        "- status 'unanswered': the follow-up says nothing relevant. quote MUST be null.\n"
+        "- answer_summary: one short factual sentence restating ONLY what the quote says. "
+        "Never add numbers, dates or details that are not in the quote.\n"
+        "Also list 'contradictions': follow-up statements that clearly CONTRADICT an item in "
+        "<EARLIER_CONFIRMED> (give that finding_id and a verbatim quote from the follow-up). "
+        "Do not list mere additions or refinements as contradictions.\n"
+        "Return one answers entry per question_id."
+    )
+    user_prompt = (
+        f"<OPEN_QUESTIONS>\n{json.dumps(open_questions, separators=(',', ':'))}\n</OPEN_QUESTIONS>\n\n"
+        f"<EARLIER_CONFIRMED>\n{json.dumps(earlier_confirmed, separators=(',', ':'))}\n</EARLIER_CONFIRMED>\n\n"
+        f"{wrap_client_data(reply_text)}"
+    )
+    return system_prompt, user_prompt
