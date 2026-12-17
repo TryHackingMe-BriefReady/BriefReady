@@ -10,6 +10,7 @@ import {
   History,
   Loader2,
   Lock,
+  HelpCircle,
   Moon,
   RotateCcw,
   ShieldAlert,
@@ -31,6 +32,8 @@ import {
 } from "./api";
 import { AuditTab } from "./components/AuditTab";
 import { AuthMenu } from "./components/AuthMenu";
+import { WelcomePage } from "./components/WelcomePage";
+import { markWelcomeSeen, shouldShowWelcome } from "./welcome";
 import { BriefTab } from "./components/BriefTab";
 import { ChecklistTab } from "./components/ChecklistTab";
 import { DevFlowTab } from "./components/DevFlowTab";
@@ -88,6 +91,7 @@ export function App({ authError }: { authError?: string | null }) {
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("review");
   const [showDevPlanModal, setShowDevPlanModal] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(() => !authError && shouldShowWelcome());
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingData, setDeletingData] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
@@ -579,6 +583,16 @@ export function App({ authError }: { authError?: string | null }) {
       ? "border-[#f5dfa1] bg-[#fef3d2] text-[#7c5206] dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
       : "border-[#f5c6c2] bg-[#fdecea] text-[#b42318] dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200";
 
+  const closeWelcome = (sample = false) => {
+    markWelcomeSeen();
+    setShowWelcome(false);
+    if (sample) setInputText(SAMPLE_REQUESTS[1].text);
+    window.scrollTo(0, 0);
+  };
+  if (showWelcome) {
+    return <WelcomePage onStart={() => closeWelcome()} onTrySample={() => closeWelcome(true)} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#f4f3ee] text-[#14213d] dark:bg-[#020617] dark:text-slate-100">
       <a
@@ -730,6 +744,16 @@ export function App({ authError }: { authError?: string | null }) {
                   <span className="hidden md:inline">Delete Data</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setShowWelcome(true)}
+                aria-label="How BriefReady works"
+                title="How BriefReady works"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              </button>
 
               <button
                 type="button"
