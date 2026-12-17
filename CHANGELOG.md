@@ -16,6 +16,13 @@ All notable improvements made during the BriefReady build are documented below.
 - **Files:** backend `app/api/owner.py`, `app/api/share_routes.py`, `app/api/routes.py`, `app/pipeline/reply_pipeline.py`, `app/models.py`, `app/database.py`, `app/schemas.py`, `tests/test_share_portal.py`; frontend `components/ClientPortal.tsx`, `components/SharePanel.tsx`, `shareApi.ts`, `ownerKey.ts`, `api.ts`, `main.tsx`, `AuditTab.tsx`.
 - **Compatibility:** the `owner_hash` column and `analysis_shares` table are added automatically on startup. Analyses saved before this change have no owner: they still open by their id but no longer appear in History.
 
+### Optional Accounts: Password, Google and GitHub Sign-in with Guest Mode
+- **What:** Users can create an account (username, email, name, date of birth, password) or continue with Google or GitHub. Signed-in users keep their brief history across devices. Guests can still create briefs without signing in: their briefs stay available in the open tab only and are deleted from the server after 24 hours without changes. Briefs a guest made in the current tab move into the account at sign-in. OAuth uses a signed `state` plus a one-time nonce, and a Google/GitHub sign-in never auto-links to an existing password account (password sign-up does not verify email).
+- **Why:** History needs an owner that survives clearing the browser, without putting a login wall in front of first-time users.
+- **Files:** backend `app/api/auth_routes.py`, `app/api/owner.py`, `app/core/guards.py`, `app/main.py`, `tests/test_auth.py`; frontend `auth.ts`, `token.ts`, `ownerKey.ts`, `components/AuthMenu.tsx`, `api.ts`, `main.tsx`.
+- **Configuration:** `AUTH_SECRET`, `FRONTEND_URL`, `BACKEND_URL` and the `GOOGLE_*` / `GITHUB_*` client id and secret pairs (see `.env.example`). A provider button appears only when both of its values are set.
+- **Compatibility:** the `users` table is created automatically. Briefs owned by a user are stored as `user:<id>`, so no further migration is needed.
+
 ## Round 2: Three Named Improvements
 
 ### 1. Click-to-Highlight Evidence Trail (Bidirectional Quote Mapping)
