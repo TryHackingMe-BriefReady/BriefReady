@@ -10,6 +10,7 @@ import {
   History,
   Loader2,
   Lock,
+  HelpCircle,
   Moon,
   RotateCcw,
   ShieldAlert,
@@ -31,10 +32,13 @@ import {
 } from "./api";
 import { AuditTab } from "./components/AuditTab";
 import { AuthMenu } from "./components/AuthMenu";
+import { WelcomePage } from "./components/WelcomePage";
+import { markWelcomeSeen, shouldShowWelcome } from "./welcome";
 import { BriefTab } from "./components/BriefTab";
 import { ChecklistTab } from "./components/ChecklistTab";
 import { DevFlowTab } from "./components/DevFlowTab";
 import { DevPlanModal } from "./components/DevPlanModal";
+import { HandoffTab } from "./components/HandoffTab";
 import { OriginalTextPane } from "./components/OriginalTextPane";
 import { PipelineStepper } from "./components/PipelineStepper";
 import { QuestionsTab } from "./components/QuestionsTab";
@@ -69,7 +73,7 @@ const STAGE_LABELS: Record<string, string> = {
   completed: "Completed",
 };
 
-type RightTab = "audit" | "brief" | "checklist" | "questions" | "replies";
+type RightTab = "audit" | "brief" | "checklist" | "questions" | "replies" | "handoff";
 type WorkspaceView = "review" | "diagram";
 
 export function App({ authError }: { authError?: string | null }) {
@@ -87,6 +91,7 @@ export function App({ authError }: { authError?: string | null }) {
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("review");
   const [showDevPlanModal, setShowDevPlanModal] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(() => !authError && shouldShowWelcome());
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletingData, setDeletingData] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
@@ -122,6 +127,7 @@ export function App({ authError }: { authError?: string | null }) {
     checklist: null,
     questions: null,
     replies: null,
+    handoff: null,
   });
 
   const showToast = (msg: string) => {
@@ -577,6 +583,16 @@ export function App({ authError }: { authError?: string | null }) {
       ? "border-[#f5dfa1] bg-[#fef3d2] text-[#7c5206] dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
       : "border-[#f5c6c2] bg-[#fdecea] text-[#b42318] dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200";
 
+  const closeWelcome = (sample = false) => {
+    markWelcomeSeen();
+    setShowWelcome(false);
+    if (sample) setInputText(SAMPLE_REQUESTS[1].text);
+    window.scrollTo(0, 0);
+  };
+  if (showWelcome) {
+    return <WelcomePage onStart={() => closeWelcome()} onTrySample={() => closeWelcome(true)} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#f4f3ee] text-[#14213d] dark:bg-[#020617] dark:text-slate-100">
       <a
@@ -731,6 +747,16 @@ export function App({ authError }: { authError?: string | null }) {
 
               <button
                 type="button"
+                onClick={() => setShowWelcome(true)}
+                aria-label="How BriefReady works"
+                title="How BriefReady works"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() =>
                   setTheme((prev) => (prev === "light" ? "dark" : "light"))
                 }
@@ -805,7 +831,7 @@ export function App({ authError }: { authError?: string | null }) {
                 </p>
               </div>
 
-              <label htmlFor="sample-request-select" className="text-xs text-slate-600">
+              <label htmlFor="sample-request-select" className="w-full text-xs text-slate-600 sm:w-auto">
                 <span className="sr-only">Load sample request</span>
                 <select
                   id="sample-request-select"
@@ -821,7 +847,7 @@ export function App({ authError }: { authError?: string | null }) {
                       setErrorMsg(null);
                     }
                   }}
-                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
+                  className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100"
                 >
                   <option value="" disabled>
                     Load a sample request...
@@ -978,9 +1004,7 @@ export function App({ authError }: { authError?: string | null }) {
             )}
 
             <div
-              className={`grid gap-6 ${
-                workspaceView === "diagram" ? "lg:grid-cols-12" : "lg:grid-cols-12"
-              }`}
+              className="grid grid-cols-1 gap-6 lg:grid-cols-12"
             >
               {/* LEFT PANE: Sticky Original Text */}
               <div
@@ -1028,7 +1052,7 @@ export function App({ authError }: { authError?: string | null }) {
                 {/* Category Header + Readiness Signal */}
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
+                    <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                           Project Scope
@@ -1042,13 +1066,13 @@ export function App({ authError }: { authError?: string | null }) {
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 truncate text-base font-semibold text-[#14213d] dark:text-slate-100">
+                      <p className="mt-1 break-words text-base font-semibold text-[#14213d] dark:text-slate-100">
                         {analysis.classification.project_type ||
                           analysis.classification.category}
                       </p>
                     </div>
 
-                    <label htmlFor="override-category-select" className="flex items-center gap-2 text-xs text-slate-600">
+                    <label htmlFor="override-category-select" className="flex min-w-0 max-w-full items-center gap-2 text-xs text-slate-600">
                       <span className="text-[11px] font-medium text-slate-500">Category</span>
                       <select
                         id="override-category-select"
@@ -1057,7 +1081,7 @@ export function App({ authError }: { authError?: string | null }) {
                         disabled={loading}
                         value={analysis.classification.category}
                         onChange={(e) => handleCategoryOverride(e.target.value)}
-                        className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
+                        className="h-8 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
                       >
                         {categories.length > 0 ? (
                           categories.map((c) => (
@@ -1107,7 +1131,7 @@ export function App({ authError }: { authError?: string | null }) {
                 <div
                   role="tablist"
                   aria-label="Review workspace sections"
-                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-5 dark:border-slate-700 dark:bg-slate-800"
+                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-6 dark:border-slate-700 dark:bg-slate-800"
                 >
                   {(
                     [
@@ -1125,6 +1149,7 @@ export function App({ authError }: { authError?: string | null }) {
                         id: "replies",
                         label: `Replies (${analysis.replies?.length ?? 0})`,
                       },
+                      { id: "handoff", label: "Handoff" },
                     ] as const
                   ).map((t, idx, allTabs) => (
                     <button
@@ -1217,6 +1242,12 @@ export function App({ authError }: { authError?: string | null }) {
                       questions={analysis.questions}
                       onUpdateQuestions={handleUpdateQuestions}
                     />
+                  </div>
+                )}
+
+                {activeTab === "handoff" && (
+                  <div role="tabpanel" id="tabpanel-handoff" aria-labelledby="tab-handoff">
+                    <HandoffTab key={analysis.updated_at} analysisId={analysis.id} />
                   </div>
                 )}
 

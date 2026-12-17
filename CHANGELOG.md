@@ -23,6 +23,16 @@ All notable improvements made during the BriefReady build are documented below.
 - **Configuration:** `AUTH_SECRET`, `FRONTEND_URL`, `BACKEND_URL` and the `GOOGLE_*` / `GITHUB_*` client id and secret pairs (see `.env.example`). A provider button appears only when both of its values are set.
 - **Compatibility:** the `users` table is created automatically. Briefs owned by a user are stored as `user:<id>`, so no further migration is needed.
 
+### Improvement 3: Engineering Handoff Pack
+- **What:** A **Handoff** tab turns verified scope into engineering work with no model calls. (1) **User stories** with Given/When/Then, built only from confirmed and client-confirmed items; budget and timeline constraints are listed separately. (2) **Blocked discovery spikes** list exactly the open (unclear, missing, conflicting) items. (3) **Estimate builder:** the developer enters hours, a rate and optional low/high ranges for open items; the app shows a **Confirmed base quote** and an **At-risk buffer** and never suggests a price or hour figure. (4) **Architecture advisor:** a rule table maps the client's own words (login, payments, admin, stored records, notifications) to the hidden components they imply and two options with trade-offs, labelled as suggestions. Export as Markdown or as a Jira-style CSV (cells that start with `=`, `+`, `-` or `@` are neutralised).
+- **Why:** Teams go from a verified scope to ready and blocked tasks and a quote that shows its own risk, so junior developers do not underquote.
+- **Files:** backend `app/core/handoff.py`, `app/api/handoff_routes.py`, `app/models.py` (`estimate`), `tests/test_handoff.py`; frontend `components/HandoffTab.tsx`.
+- **Compatibility:** the `estimate` column is added automatically; nothing is stored until the developer saves an estimate.
+
+### Frontend polish: phone layout and first-visit welcome page
+- **Phone layout:** the workspace no longer stretches the page on small screens (Dev Diagram, project title, sample picker, checklist and share rows), form fields use 16px text so iOS does not zoom, and diagram blocks can be dragged by touch.
+- **Welcome page:** first-time visitors see a short introduction with an animated example. It is remembered per browser and skipped for signed-in users, saved briefs and deep links; the **?** button in the header reopens it. Sign-in buttons show the Google and GitHub logos.
+
 ## Round 2: Three Named Improvements
 
 ### 1. Click-to-Highlight Evidence Trail (Bidirectional Quote Mapping)
