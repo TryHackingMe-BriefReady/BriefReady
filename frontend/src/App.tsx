@@ -30,6 +30,7 @@ import {
   warmUpServer,
 } from "./api";
 import { AuditTab } from "./components/AuditTab";
+import { AuthMenu } from "./components/AuthMenu";
 import { BriefTab } from "./components/BriefTab";
 import { ChecklistTab } from "./components/ChecklistTab";
 import { DevFlowTab } from "./components/DevFlowTab";
@@ -71,7 +72,7 @@ const STAGE_LABELS: Record<string, string> = {
 type RightTab = "audit" | "brief" | "checklist" | "questions" | "replies";
 type WorkspaceView = "review" | "diagram";
 
-export function App() {
+export function App({ authError }: { authError?: string | null }) {
   const [inputText, setInputText] = useState("");
   const [lastAttemptText, setLastAttemptText] = useState("");
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
@@ -194,7 +195,7 @@ export function App() {
         )?.[1];
         let stored: string | null = null;
         try {
-          stored = window.localStorage.getItem(LAST_ANALYSIS_KEY);
+          stored = window.sessionStorage.getItem(LAST_ANALYSIS_KEY);
         } catch {
           stored = null;
         }
@@ -208,7 +209,7 @@ export function App() {
           }
         } catch {
           try {
-            window.localStorage.removeItem(LAST_ANALYSIS_KEY);
+            window.sessionStorage.removeItem(LAST_ANALYSIS_KEY);
           } catch {
             // storage unavailable: nothing to clean up
           }
@@ -223,10 +224,10 @@ export function App() {
   useEffect(() => {
     try {
       if (analysis) {
-        window.localStorage.setItem(LAST_ANALYSIS_KEY, analysis.id);
+        window.sessionStorage.setItem(LAST_ANALYSIS_KEY, analysis.id);
         window.history.replaceState(null, "", `#a=${analysis.id}`);
       } else if (restoredRef.current) {
-        window.localStorage.removeItem(LAST_ANALYSIS_KEY);
+        window.sessionStorage.removeItem(LAST_ANALYSIS_KEY);
         window.history.replaceState(null, "", window.location.pathname);
       }
     } catch {
@@ -704,6 +705,7 @@ export function App() {
             )}
 
             <div className="flex items-center gap-1.5 sm:border-l sm:border-slate-200 sm:pl-2">
+              <AuthMenu initialError={authError} />
               <button
                 type="button"
                 onClick={() => setShowHistoryDrawer(true)}
@@ -1338,8 +1340,12 @@ export function App() {
                 exposed to the browser.
               </li>
               <li>
-                Your briefs are private to this browser. Clearing browser data removes
-                your access to them.
+                Signed in, your briefs are saved to your account. As a guest, they stay
+                available only in this tab and are deleted after a day without changes.
+              </li>
+              <li>
+                Accounts store your username, name, email and date of birth (if given).
+                Passwords are stored only as salted hashes.
               </li>
               <li>
                 Nothing is sent to your client automatically. A client link shows them a
