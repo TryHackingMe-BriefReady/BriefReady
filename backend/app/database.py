@@ -46,6 +46,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 # Safe additive migrations (no Alembic needed): column -> DDL.
 _ADDITIVE_COLUMNS: dict[str, str] = {
     "owner_hash": "VARCHAR(64)",
+    "estimate": "JSON",
     "dev_flow": "JSON NOT NULL DEFAULT '{}'",
     "notices": "JSON NOT NULL DEFAULT '[]'",
     "source": "VARCHAR(16) NOT NULL DEFAULT 'llm'",

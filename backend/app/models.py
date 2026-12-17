@@ -61,6 +61,8 @@ class AnalysisORM(Base):
     brief: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     warnings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     dev_flow: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # Developer-entered effort, rates and risk ranges (Handoff Pack)
+    estimate: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Degraded-mode notices (e.g. AI wording step unavailable) and result provenance
     notices: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="llm")
