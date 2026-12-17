@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AnalysisORM
+from app.models import AnalysisORM, ReplyORM
 
 _WINDOW_SECONDS = 600
 _hits: dict[str, deque[float]] = defaultdict(deque)
@@ -71,6 +71,49 @@ def check_daily_capacity(db: Session, max_daily: int) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=CAPACITY_MESSAGE
         )
+
+
+def check_daily_reply_capacity(db: Session, max_daily: int) -> None:
+    """Client replies spend AI quota too, so they count against the same daily cap."""
+    if max_daily <= 0:
+        return
+    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    analyses = sum(
+        1
+        for r in db.execute(
+            select(AnalysisORM.created_at).where(AnalysisORM.source == "llm")
+        ).scalars()
+        if _aware(r) >= since
+    )
+    replies = sum(
+        1
+        for r in db.execute(select(ReplyORM.created_at)).scalars()
+        if _aware(r) >= since
+    )
+    if analyses + replies >= max_daily:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=CAPACITY_MESSAGE
+        )
+
+
+def purge_guest_analyses(db: Session, hours: int = 24) -> None:
+    """Guests keep no history: drop their briefs after a day without changes.
+
+    Rows with no owner at all (created before owner keys) are left alone.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    rows = db.execute(
+        select(AnalysisORM).where(
+            AnalysisORM.owner_hash.is_not(None),
+            ~AnalysisORM.owner_hash.startswith("user:"),
+            AnalysisORM.updated_at < cutoff,
+        )
+    ).scalars().all()
+    for row in rows:
+        db.query(ReplyORM).filter(ReplyORM.analysis_id == row.id).delete()
+        db.delete(row)
+    if rows:
+        db.commit()
 
 
 def _aware(dt: datetime) -> datetime:
