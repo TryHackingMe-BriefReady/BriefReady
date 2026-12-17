@@ -76,6 +76,7 @@ sequenceDiagram
 - `POST /api/analyses/{id}/share`, `GET /api/analyses/{id}/share`, `DELETE /api/analyses/{id}/share` (create, read and turn off the client link)
 - `GET /api/share/{token}` & `POST /api/share/{token}` (public client view and submission; no signup)
 - `POST /api/auth/signup`, `POST /api/auth/signin`, `GET /api/auth/me`, `POST /api/auth/claim`, `GET /api/auth/providers`, `GET /api/auth/{google|github}/start|callback`
+- `GET /api/analyses/{id}/handoff`, `PUT /api/analyses/{id}/handoff/estimate`, `GET /api/analyses/{id}/handoff/export?fmt=md|csv`
 - `GET /api/categories`
 - `GET /api/health`
 
@@ -100,6 +101,10 @@ Closes the discovery loop: after you send the questions, paste the client's answ
 - Sign up with username, email, name, date of birth and password, or continue with Google or GitHub. Passwords are stored as salted scrypt hashes; sessions are signed bearer tokens valid for 7 days (`Authorization: Bearer`).
 - **Signed in:** history is saved to the account. **Guest:** briefs stay available in the open tab and are deleted after 24 hours without changes; guest briefs made in the current tab move into the account when the user signs in.
 - Environment variables (backend): `AUTH_SECRET` (long random string), `FRONTEND_URL`, `BACKEND_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`. Register the callback `<BACKEND_URL>/api/auth/google/callback` (Google) and `<BACKEND_URL>/api/auth/github/callback` (GitHub, one OAuth app per environment).
+
+### Engineering Handoff Pack
+
+The **Handoff** tab is rule-based (no model calls): Given/When/Then stories from confirmed and client-confirmed items only, blocked discovery spikes for every open item, a developer-driven estimate (base quote versus at-risk buffer from numbers you enter), and an architecture advisor that reads the client's own words. Export as Markdown or as a Jira-style CSV; for GitHub, create issues from the CSV with a small `gh issue create` script.
 
 ---
 
@@ -197,7 +202,9 @@ npm run build
   - Quote matching verifies exact or typographically normalized spans in the unmodified request; paraphrased or ungrounded LLM claims are intentionally flagged for review or downgraded to `missing` (`Unverified:`).
   - Each client link takes one submission; a client's answers are matched to the question they were typed under, while the free-text note goes through the model like a pasted reply.
   - Password sign-up does not verify email and there is no password reset yet, so Google/GitHub never auto-link to an existing password account. Signing out removes the token from the browser but does not revoke it server-side (7-day expiry).
+  - The architecture advisor is a keyword rule table, so unusual wording can be missed; all hours and prices come from the developer.
   - Default SQLite database is single-node; use PostgreSQL (`DATABASE_URL`) for multi-worker production hosting.
 - **Roadmap:**
   - Password reset and email verification for password accounts.
+  - Push generated stories directly to GitHub Issues or Jira (today: Markdown and CSV export).
   - Additional domain KB packs (SaaS MVP, mobile apps, internal admin tools).
