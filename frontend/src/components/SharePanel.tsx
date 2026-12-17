@@ -74,7 +74,7 @@ export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
               aria-label="Client link"
               value={url}
               onFocus={(e) => e.target.select()}
-              className="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2"
+              className="h-8 w-full min-w-0 rounded-lg sm:w-auto sm:flex-1 border border-slate-300 bg-slate-50 px-2"
             />
             <button type="button" className={BTN} onClick={() => void copy(url)}>
               <Copy className="h-3.5 w-3.5" /> Copy

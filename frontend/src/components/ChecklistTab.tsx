@@ -223,7 +223,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
             value={newText}
             onChange={(e) => setNewText(e.target.value)}
             placeholder="Add a confirmed deliverable..."
-            className="h-9 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-500 focus:outline-none"
+            className="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-500 focus:outline-none"
           />
           <button
             type="submit"
