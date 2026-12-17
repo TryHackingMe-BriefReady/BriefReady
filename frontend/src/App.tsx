@@ -35,6 +35,7 @@ import { BriefTab } from "./components/BriefTab";
 import { ChecklistTab } from "./components/ChecklistTab";
 import { DevFlowTab } from "./components/DevFlowTab";
 import { DevPlanModal } from "./components/DevPlanModal";
+import { HandoffTab } from "./components/HandoffTab";
 import { OriginalTextPane } from "./components/OriginalTextPane";
 import { PipelineStepper } from "./components/PipelineStepper";
 import { QuestionsTab } from "./components/QuestionsTab";
@@ -69,7 +70,7 @@ const STAGE_LABELS: Record<string, string> = {
   completed: "Completed",
 };
 
-type RightTab = "audit" | "brief" | "checklist" | "questions" | "replies";
+type RightTab = "audit" | "brief" | "checklist" | "questions" | "replies" | "handoff";
 type WorkspaceView = "review" | "diagram";
 
 export function App({ authError }: { authError?: string | null }) {
@@ -122,6 +123,7 @@ export function App({ authError }: { authError?: string | null }) {
     checklist: null,
     questions: null,
     replies: null,
+    handoff: null,
   });
 
   const showToast = (msg: string) => {
@@ -1107,7 +1109,7 @@ export function App({ authError }: { authError?: string | null }) {
                 <div
                   role="tablist"
                   aria-label="Review workspace sections"
-                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-5 dark:border-slate-700 dark:bg-slate-800"
+                  className="grid grid-cols-2 gap-1 rounded-xl border border-[#e2dfd7] bg-[#e9e7df] p-1 sm:grid-cols-6 dark:border-slate-700 dark:bg-slate-800"
                 >
                   {(
                     [
@@ -1125,6 +1127,7 @@ export function App({ authError }: { authError?: string | null }) {
                         id: "replies",
                         label: `Replies (${analysis.replies?.length ?? 0})`,
                       },
+                      { id: "handoff", label: "Handoff" },
                     ] as const
                   ).map((t, idx, allTabs) => (
                     <button
@@ -1217,6 +1220,12 @@ export function App({ authError }: { authError?: string | null }) {
                       questions={analysis.questions}
                       onUpdateQuestions={handleUpdateQuestions}
                     />
+                  </div>
+                )}
+
+                {activeTab === "handoff" && (
+                  <div role="tabpanel" id="tabpanel-handoff" aria-labelledby="tab-handoff">
+                    <HandoffTab key={analysis.updated_at} analysisId={analysis.id} />
                   </div>
                 )}
 
