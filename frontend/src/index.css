@@ -113,3 +113,37 @@ html.dark select {
     font-size: 16px !important;
   }
 }
+
+/* Welcome page motion */
+@keyframes wl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes wl-mark {
+  from {
+    background-size: 0% 100%;
+    opacity: 0.3;
+  }
+  to {
+    background-size: 100% 100%;
+    opacity: 1;
+  }
+}
+.wl-rise {
+  animation: wl-rise 0.6s ease-out both;
+}
+.wl-mark {
+  animation: wl-mark 0.5s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-rise,
+  .wl-mark {
+    animation: none;
+  }
+}
