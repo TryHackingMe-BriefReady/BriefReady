@@ -29,6 +29,10 @@ All notable improvements made during the BriefReady build are documented below.
 - **Files:** backend `app/core/handoff.py`, `app/api/handoff_routes.py`, `app/models.py` (`estimate`), `tests/test_handoff.py`; frontend `components/HandoffTab.tsx`.
 - **Compatibility:** the `estimate` column is added automatically; nothing is stored until the developer saves an estimate.
 
+### Frontend polish: phone layout and first-visit welcome page
+- **Phone layout:** the workspace no longer stretches the page on small screens (Dev Diagram, project title, sample picker, checklist and share rows), form fields use 16px text so iOS does not zoom, and diagram blocks can be dragged by touch.
+- **Welcome page:** first-time visitors see a short introduction with an animated example. It is remembered per browser and skipped for signed-in users, saved briefs and deep links; the **?** button in the header reopens it. Sign-in buttons show the Google and GitHub logos.
+
 ## Round 2: Three Named Improvements
 
 ### 1. Click-to-Highlight Evidence Trail (Bidirectional Quote Mapping)
