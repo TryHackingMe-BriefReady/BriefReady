@@ -61,13 +61,6 @@ export function WelcomePage({ onStart, onTrySample }: Props) {
             </span>
             <span className="text-base font-bold">BriefReady</span>
           </div>
-          <button
-            type="button"
-            onClick={onStart}
-            className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 underline-offset-4 hover:underline"
-          >
-            Skip intro
-          </button>
         </nav>
 
         <header className="wl-rise mx-auto mt-12 max-w-3xl text-center sm:mt-16">
@@ -177,19 +170,12 @@ export function WelcomePage({ onStart, onTrySample }: Props) {
           ))}
         </section>
 
-        <section className="mt-14 rounded-3xl bg-[#14213d] px-6 py-10 text-center text-white">
-          <h2 className="text-2xl font-bold">Ready to see your own client’s message?</h2>
-          <p className="mx-auto mt-2 max-w-lg text-sm text-slate-300">
+        <section className="mt-14 rounded-2xl border border-slate-200 bg-white px-6 py-6 text-center">
+          <h2 className="text-base font-semibold">No account needed</h2>
+          <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600">
             Use it as a guest, or sign in to keep your history across devices. Guest briefs are
             deleted after a day.
           </p>
-          <button
-            type="button"
-            onClick={onStart}
-            className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-[#14213d] hover:bg-slate-100"
-          >
-            Start a brief <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </button>
         </section>
       </div>
     </div>

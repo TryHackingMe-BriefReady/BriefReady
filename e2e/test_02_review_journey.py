@@ -28,9 +28,18 @@ def test_results_explain_themselves(page):
 def test_progress_path_and_next_step_button_follow_the_work(page):
     open_app(page)
     analyze(page)
+    expect(page.get_by_label("Your progress").get_by_role("button")).to_have_count(0)  # shows progress only
     page.get_by_role("button", name=re.compile("Send the questions")).click()
     expect(page.locator("#tab-questions")).to_have_attribute("aria-selected", "true")
     expect(page.locator("[aria-current=step]")).to_contain_text("Ask")
+
+
+def test_empty_tabs_explain_themselves_without_extra_buttons(page):
+    open_app(page)
+    analyze(page)
+    tab(page, "replies")
+    expect(page.get_by_text("No replies yet")).to_be_visible()
+    expect(page.get_by_role("button", name="Open the questions")).to_have_count(0)
 
 
 def test_status_help_and_why_explanations(page):

@@ -87,13 +87,7 @@ function num(
 }
 
 /** Keyed by the analysis' updated_at, so it reloads whenever findings change. */
-export function HandoffTab({
-  analysisId,
-  onOpenFindings,
-}: {
-  analysisId: string;
-  onOpenFindings?: () => void;
-}) {
+export function HandoffTab({ analysisId }: { analysisId: string }) {
   const [pack, setPack] = useState<Pack | null>(null);
   const [est, setEst] = useState<Estimate | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -163,7 +157,6 @@ export function HandoffTab({
               icon={ListChecks}
               title="No stories yet"
               hint="Stories are built from requirements the client has confirmed. Confirm or answer items in Findings first."
-              action={onOpenFindings && { label: "Review findings", onClick: onOpenFindings }}
             />
           </div>
         )}

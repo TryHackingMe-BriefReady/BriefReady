@@ -1040,7 +1040,7 @@ export function App({ authError }: { authError?: string | null }) {
         {/* Split-Pane Review Workspace */}
         {analysis && (
           <div className="space-y-4">
-            <JourneyBar steps={steps} onGo={goTab} />
+            <JourneyBar steps={steps} />
 
             {/* Mobile Pane Switcher */}
             <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
@@ -1320,11 +1320,7 @@ export function App({ authError }: { authError?: string | null }) {
 
                 {activeTab === "handoff" && (
                   <div role="tabpanel" id="tabpanel-handoff" aria-labelledby="tab-handoff">
-                    <HandoffTab
-                      key={analysis.updated_at}
-                      analysisId={analysis.id}
-                      onOpenFindings={() => goTab("audit")}
-                    />
+                    <HandoffTab key={analysis.updated_at} analysisId={analysis.id} />
                   </div>
                 )}
 
@@ -1341,7 +1337,6 @@ export function App({ authError }: { authError?: string | null }) {
                       onSubmit={handleAddReply}
                       onClearError={() => setReplyError(null)}
                       onCopied={showToast}
-                      onOpenQuestions={() => goTab("questions")}
                     />
                   </div>
                 )}

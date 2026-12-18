@@ -34,7 +34,6 @@ interface RepliesTabProps {
   onSubmit: (text: string) => Promise<boolean>;
   onClearError: () => void;
   onCopied: (message: string) => void;
-  onOpenQuestions?: () => void;
 }
 
 const TONE_CLASS: Record<DiffTone, string> = {
@@ -451,7 +450,6 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
   onSubmit,
   onClearError,
   onCopied,
-  onOpenQuestions,
 }) => {
   const [text, setText] = useState("");
   const replies = analysis.replies ?? [];
@@ -561,7 +559,6 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
           icon={MessageSquareReply}
           title="No replies yet"
           hint="Send your questions, then paste the client’s answer above. You will see what it settles, what is new and what contradicts the original request."
-          action={onOpenQuestions && { label: "Open the questions", onClick: onOpenQuestions }}
         />
       ) : (
         [...replies]

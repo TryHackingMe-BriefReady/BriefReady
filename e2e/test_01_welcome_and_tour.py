@@ -9,14 +9,14 @@ def test_welcome_shows_on_first_visit_only(make_page):
     page = make_page(seen_welcome=False)
     page.goto(page.stack.web)
     expect(page.get_by_role("heading", name="Know what your client really means, before you quote.")).to_be_visible()
-    expect(page.get_by_role("button", name="Start a brief").first).to_be_visible()
+    expect(page.get_by_role("button", name="Start a brief")).to_have_count(1)  # one clear way in
 
-    page.get_by_role("button", name="Skip intro").click()
+    page.get_by_role("button", name="Start a brief").click()
     expect(page.locator("#client-request-input")).to_be_visible()
 
     page.reload()  # a returning visitor goes straight to the app
     expect(page.locator("#client-request-input")).to_be_visible()
-    expect(page.get_by_role("button", name="Skip intro")).to_have_count(0)
+    expect(page.get_by_role("button", name="Start a brief")).to_have_count(0)
 
 
 def test_welcome_can_be_reopened_from_the_help_menu(page):
@@ -24,7 +24,7 @@ def test_welcome_can_be_reopened_from_the_help_menu(page):
     page.get_by_role("button", name="Help").click()
     page.get_by_role("menuitem", name="How BriefReady works").click()
     expect(page.get_by_text("How it works")).to_be_visible()
-    page.get_by_role("button", name="Start a brief").first.click()
+    page.get_by_role("button", name="Start a brief").click()
     expect(page.locator("#client-request-input")).to_be_visible()
 
 

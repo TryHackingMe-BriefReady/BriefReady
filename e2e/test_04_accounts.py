@@ -79,4 +79,4 @@ def test_signed_in_users_skip_the_welcome_page(make_page):
     page.evaluate("localStorage.removeItem('briefready:welcomeSeen')")
     page.context.clear_cookies()
     page.goto(page.stack.web)
-    expect(page.get_by_role("button", name="Skip intro")).to_have_count(0)
+    expect(page.get_by_role("button", name="Start a brief")).to_have_count(0)
