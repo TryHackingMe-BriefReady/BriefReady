@@ -157,3 +157,34 @@ export const EvidenceBadge: React.FC<{ flags?: string[] }> = ({ flags }) => {
     </span>
   );
 };
+
+/** Shows when a finding came from, or was settled by, a client reply (version 2+). */
+export const ReplyVersionBadge: React.FC<{
+  originVersion?: number;
+  resolutionSource?: "developer" | "client_reply";
+  replyVersion?: number | null;
+}> = ({ originVersion, resolutionSource, replyVersion }) => {
+  const added = (originVersion ?? 1) > 1;
+  const resolvedByReply = resolutionSource === "client_reply";
+  if (!added && !resolvedByReply) return null;
+  return (
+    <>
+      {added && (
+        <span
+          className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          title="This item was not in the original request. It was introduced by a client reply."
+        >
+          Added in reply v{originVersion}
+        </span>
+      )}
+      {resolvedByReply && (
+        <span
+          className="inline-flex items-center rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-900 dark:border-sky-700 dark:bg-sky-950/40 dark:text-sky-200"
+          title="Resolved automatically from a verified quote in a client reply."
+        >
+          Resolved by reply v{replyVersion ?? 2}
+        </span>
+      )}
+    </>
+  );
+};
