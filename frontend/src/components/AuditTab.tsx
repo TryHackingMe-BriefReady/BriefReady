@@ -436,8 +436,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         )}
 
         {isResolving && (
-          <div className="mt-2.5 space-y-2 rounded-lg border border-sky-200 bg-sky-50/70 p-3">
-            <label className="block text-xs font-semibold text-sky-950">
+          <div className="mt-2.5 space-y-2 rounded-lg border border-sky-200 bg-sky-50/70 p-3 dark:border-sky-900 dark:bg-sky-950/40">
+            <label className="block text-xs font-semibold text-sky-950 dark:text-sky-100">
               Confirmed answer from client:
               <input
                 id={`resolve-answer-${f.id}`}
@@ -446,7 +446,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 placeholder="e.g., Target launch is Nov 15; budget $5,000"
                 value={resolveAnswer}
                 onChange={(e) => setResolveAnswer(e.target.value)}
-                className="mt-1 w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 text-sm text-slate-900"
+                className="mt-1 w-full rounded-md border border-sky-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 dark:border-sky-800 dark:bg-slate-950 dark:text-slate-100"
               />
             </label>
             <div className="flex gap-2">
@@ -454,7 +454,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 type="button"
                 disabled={isBusy || !resolveAnswer.trim()}
                 onClick={() => submitResolve(f.id)}
-                className="rounded-md bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                className="rounded-md bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500 dark:disabled:opacity-60"
               >
                 Confirm & Update Brief
               </button>
@@ -464,7 +464,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                   setResolvingId(null);
                   setResolveAnswer("");
                 }}
-                className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700"
+                className="rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
               >
                 Cancel
               </button>
@@ -639,14 +639,14 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                   {grp.dimensions.map((d) => {
                     const chipColor =
                       d.dominant_status === "conflicting"
-                        ? "bg-rose-100 text-rose-900 border-rose-300"
+                        ? "bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800"
                         : d.dominant_status === "unclear"
-                        ? "bg-amber-100 text-amber-900 border-amber-300"
+                        ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800"
                         : d.dominant_status === "confirmed" || d.dominant_status === "resolved"
-                        ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                        ? "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800"
                         : d.dominant_status === "missing"
-                        ? "bg-slate-200 text-slate-800 border-slate-300"
-                        : "bg-white text-slate-400 border-slate-200";
+                        ? "bg-slate-200 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600"
+                        : "bg-white text-slate-400 border-slate-200 dark:bg-slate-900 dark:text-slate-500 dark:border-slate-700";
                     return (
                       <button
                         key={d.dimension}
@@ -723,7 +723,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           <button
             type="button"
             onClick={() => setShowConfirmedGroup(!showConfirmedGroup)}
-            className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800"
+            className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300"
           >
             {showConfirmedGroup ? (
               <ChevronDown className="h-4 w-4" />
@@ -772,7 +772,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
       {/* 5. Separate Recommended Baseline Section (collapsed by default for clarity) */}
       <section
         aria-label="Recommended baseline suggestions"
-        className="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-3.5"
+        className="rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-3.5 dark:border-slate-600 dark:bg-[#12151a]"
       >
         <button
           type="button"
@@ -786,10 +786,10 @@ export const AuditTab: React.FC<AuditTabProps> = ({
               <ChevronRight className="h-4 w-4 text-slate-600" />
             )}
             <div>
-              <h3 className="text-xs font-semibold text-slate-900">
+              <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Recommended – suggested by category baseline ({visibleRecommended.length})
               </h3>
-              <p className="text-[11px] text-slate-600">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 Not mentioned by the client and never counted as confirmed requirements.
               </p>
             </div>

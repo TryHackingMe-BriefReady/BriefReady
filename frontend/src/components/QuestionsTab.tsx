@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Check, Copy, Mail, MessageCircle, Pencil, Users, UserRound, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Copy, Mail, MessageCircle, Pencil, Users, UserRound, X } from "lucide-react";
 import type { PriorityLevel, QuestionItem, QuestionStatus } from "../types";
 import { formatQuestionsForCopy } from "../utils/formatters";
 import { PriorityBadge } from "./StatusBadges";
@@ -11,6 +11,68 @@ interface QuestionsTabProps {
   analysisId?: string;
   onRefresh?: () => Promise<void>;
   onNotify?: (message: string) => void;
+}
+
+/** Email button with a provider choice, so it works for Gmail users too (mailto: only opens a desktop mail app). */
+function EmailMenu({ subject, body }: { subject: string; body: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const s = encodeURIComponent(subject);
+  const b = encodeURIComponent(body);
+  const options = [
+    { label: "Gmail", href: `https://mail.google.com/mail/?view=cm&fs=1&su=${s}&body=${b}`, web: true },
+    { label: "Outlook on the web", href: `https://outlook.office.com/mail/deeplink/compose?subject=${s}&body=${b}`, web: true },
+    { label: "Default mail app", href: `mailto:?subject=${s}&body=${b}`, web: false },
+  ];
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+      >
+        <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Email
+        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute left-0 z-20 mt-1 w-48 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-600"
+        >
+          {options.map((o) => (
+            <a
+              key={o.label}
+              role="menuitem"
+              href={o.href}
+              {...(o.web ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              onClick={() => setOpen(false)}
+              className="block px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              {o.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const AUDIENCES = [
@@ -180,12 +242,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
               >
                 <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /> WhatsApp
               </a>
-              <a
-                href={`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(previewText)}`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
-              >
-                <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Email
-              </a>
+              <EmailMenu subject={subject} body={previewText} />
             </>
           )}
           {!isClient && (

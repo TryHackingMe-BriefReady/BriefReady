@@ -34,6 +34,9 @@ html.dark body { background-color: var(--d-page); color: var(--d-text); }
 html.dark .bg-slate-50  { background-color: var(--d-sunken); }
 html.dark .bg-white     { background-color: var(--d-surface); }
 html.dark .bg-slate-100 { background-color: var(--d-raised); }
+html.dark .bg-slate-200 { background-color: var(--d-line-2); }
+html.dark .hover\:bg-slate-200:hover { background-color: var(--d-line-2); }
+html.dark details > summary { color: var(--d-text); }
 html.dark .hover\:bg-slate-100:hover,
 html.dark .hover\:bg-slate-50:hover { background-color: var(--d-raised); }
 

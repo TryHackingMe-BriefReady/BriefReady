@@ -125,16 +125,16 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
       aria-labelledby="dev-plan-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
     >
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <div>
             <h2
               id="dev-plan-modal-title"
-              className="text-base font-bold text-slate-900"
+              className="text-base font-bold text-slate-900 dark:text-slate-100"
             >
               Project Development Document (Word & PDF)
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Built strictly from extracted requirements, developer resolutions, and your Dev Diagram.
             </p>
           </div>
@@ -157,7 +157,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
           )}
 
           {error && (
-            <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+            <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
               {error}
             </div>
           )}
@@ -165,9 +165,9 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
           {assessment && (
             <>
               {assessment.is_uncertain ? (
-                <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-amber-950">
+                <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
                   <div className="flex items-start gap-2.5">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
                     <div className="flex-1">
                       <h3 className="text-sm font-bold">{assessment.warning_title}</h3>
                       <p className="mt-1 text-xs">
@@ -179,7 +179,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
                           <li key={i}>{r}</li>
                         ))}
                       </ul>
-                      <label className="mt-3 flex items-center gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900">
+                      <label className="mt-3 flex items-center gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-100">
                         <input
                           id="dev-plan-ack-uncertainty"
                           name="devPlanAckUncertainty"
@@ -194,7 +194,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   <span>{assessment.warning_title}</span>
                 </div>
@@ -206,15 +206,15 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
                   return (
                     <div
                       key={sec.title}
-                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/50"
                     >
-                      <h4 className="text-xs font-bold text-slate-900">{sec.title}</h4>
-                      <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">{sec.title}</h4>
+                      <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                         {sec.body}
                       </p>
 
                       {isDiagramSection && (
-                        <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+                        <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                           <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-900">
                             <input
                               id="dev-plan-include-diagram"
@@ -230,7 +230,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
                           </label>
 
                           {includeDiagram ? (
-                            <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-2">
+                            <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-950">
                               <img
                                 src={diagramSvgDataUrl}
                                 alt="Development sequence diagram preview"
@@ -252,11 +252,11 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-700">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
           >
             Cancel
           </button>
@@ -265,7 +265,7 @@ export const DevPlanModal: React.FC<DevPlanModalProps> = ({
             type="button"
             disabled={blocked}
             onClick={() => void handleDownload("docx")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
           >
             {downloading === "docx" ? (
               <>

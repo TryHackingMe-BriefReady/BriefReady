@@ -1,16 +1,23 @@
 import {
   ArrowRight,
+  Calculator,
   FileText,
+  Hammer,
   ListChecks,
   MessageSquareQuote,
+  Moon,
+  RefreshCw,
   Share2,
   ShieldCheck,
   Sparkles,
+  Sun,
 } from "lucide-react";
 
 interface Props {
   onStart: () => void;
   onTrySample: () => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
 }
 
 const MESSAGE: { text: string; tone?: "unclear" | "ok" | "conflict" }[] = [
@@ -50,7 +57,21 @@ const FEATURES = [
   [ListChecks, "Engineering handoff", "User stories, blocked spikes, architecture hints and your own estimate."],
 ] as const;
 
-export function WelcomePage({ onStart, onTrySample }: Props) {
+const USE_CASES = [
+  [Calculator, "Before you quote", "Spot vague words like “simple” or “flexible budget” early, so your price rests on facts and not guesses."],
+  [Hammer, "Before you build", "Turn what the client confirmed into user stories and a handoff, and keep the open questions visible."],
+  [RefreshCw, "When the client changes their mind", "Their replies come back to the brief, so contradictions show up before they turn into rework."],
+] as const;
+
+const FAQ = [
+  ["Does BriefReady change the client’s wording?", "No. The original message is stored exactly as pasted, and every finding points back to a quote from it."],
+  ["Does my client need an account?", "No. You send a link, they type their answers on a simple page, and the answers appear in your Replies tab. They never see your internal notes."],
+  ["What can I export?", "A Markdown summary, plus a development document as Word or PDF. Anything still unsettled is marked “To be confirmed” instead of being guessed."],
+  ["Do I need to sign in?", "Not to try it. Guest briefs are deleted after a day. Sign in with email, Google or GitHub to keep your history across devices."],
+  ["Can I rely on the AI’s output?", "Treat it as a draft. Findings only count as confirmed when the client’s own words back them up, and the final brief still needs your client’s approval."],
+] as const;
+
+export function WelcomePage({ onStart, onTrySample, theme, onToggleTheme }: Props) {
   return (
     <div className="min-h-screen bg-[#f4f3ee] text-[#14213d] dark:bg-[#020617] dark:text-slate-100">
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-5 sm:px-8">
@@ -61,6 +82,19 @@ export function WelcomePage({ onStart, onTrySample }: Props) {
             </span>
             <span className="text-base font-bold">BriefReady</span>
           </div>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+            title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+          >
+            {theme === "light" ? (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            )}
+          </button>
         </nav>
 
         <header className="wl-rise mx-auto mt-12 max-w-3xl text-center sm:mt-16">
@@ -170,13 +204,68 @@ export function WelcomePage({ onStart, onTrySample }: Props) {
           ))}
         </section>
 
-        <section className="mt-14 rounded-2xl border border-slate-200 bg-white px-6 py-6 text-center">
-          <h2 className="text-base font-semibold">No account needed</h2>
-          <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600">
-            Use it as a guest, or sign in to keep your history across devices. Guest briefs are
-            deleted after a day.
-          </p>
+        <section className="mt-16" aria-labelledby="use-heading">
+          <h2 id="use-heading" className="text-center text-2xl font-bold">
+            Where it helps most
+          </h2>
+          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {USE_CASES.map(([Icon, title, body]) => (
+              <div key={title} className="rounded-2xl border border-slate-200 bg-white p-5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0e7c7b]/10">
+                  <Icon className="h-5 w-5 text-[#0e7c7b] dark:text-teal-300" aria-hidden="true" />
+                </span>
+                <h3 className="mt-3 text-base font-semibold">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">{body}</p>
+              </div>
+            ))}
+          </div>
         </section>
+
+        <section className="mx-auto mt-16 max-w-3xl" aria-labelledby="faq-heading">
+          <h2 id="faq-heading" className="text-center text-2xl font-bold">
+            Common questions
+          </h2>
+          <div className="mt-6 space-y-3">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+                <summary className="cursor-pointer text-sm font-semibold">{q}</summary>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-16 rounded-2xl border border-[#0e7c7b]/30 bg-[#0e7c7b]/10 px-6 py-10 text-center">
+          <h2 className="text-2xl font-bold">Ready to quote with confidence?</h2>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600">
+            Paste your next client message and see what is clear, what is missing and what needs
+            settling, in under a minute. No account needed.
+          </p>
+          <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={onStart}
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-[#0e7c7b] px-6 text-sm font-semibold text-white shadow-lg shadow-teal-900/20 transition hover:bg-[#0a5f5e]"
+            >
+              Start a brief <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onTrySample}
+              className="inline-flex h-12 items-center rounded-xl border border-slate-300 bg-white px-6 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Try a sample request
+            </button>
+          </div>
+        </section>
+
+        <footer className="mt-12 border-t border-slate-200 pt-6 text-center text-xs text-slate-500">
+          <p className="font-semibold text-slate-600">BriefReady</p>
+          <p className="mt-1">
+            Evidence-backed brief review for developers and freelancers. Guest briefs are deleted
+            after a day. AI-assisted drafts always need client approval.
+          </p>
+        </footer>
       </div>
     </div>
   );

@@ -679,7 +679,14 @@ export function App({ authError }: { authError?: string | null }) {
     window.scrollTo(0, 0);
   };
   if (showWelcome) {
-    return <WelcomePage onStart={() => closeWelcome()} onTrySample={() => closeWelcome(true)} />;
+    return (
+      <WelcomePage
+        onStart={() => closeWelcome()}
+        onTrySample={() => closeWelcome(true)}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === "light" ? "dark" : "light"))}
+      />
+    );
   }
 
   return (
