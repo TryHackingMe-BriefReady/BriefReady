@@ -6,6 +6,13 @@ const TONE = {
   stop: "border-[#f5c6c2] bg-[#fdecea] text-[#b42318] dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200",
 };
 
+/* Solid button per tone: strong contrast on its panel in both light and dark mode. */
+const BUTTON = {
+  ok: "bg-emerald-700 hover:bg-emerald-800",
+  warn: "bg-amber-700 hover:bg-amber-800",
+  stop: "bg-rose-700 hover:bg-rose-800",
+};
+
 /** Answers "can I quote yet, why not, and what do I do next?" in one block. */
 export function ReadinessCard({ view, onGo }: { view: ReadinessView; onGo: (tab: TabId) => void }) {
   return (
@@ -18,7 +25,7 @@ export function ReadinessCard({ view, onGo }: { view: ReadinessView; onGo: (tab:
         <button
           type="button"
           onClick={() => onGo(view.next.tab)}
-          className="h-8 shrink-0 rounded-lg bg-white/80 px-3 text-xs font-semibold text-slate-900 shadow-sm hover:bg-white dark:bg-slate-900/60 dark:text-slate-100"
+          className={`inline-flex h-9 shrink-0 items-center rounded-lg px-4 text-xs font-semibold text-white shadow-sm transition ${BUTTON[view.tone]}`}
         >
           {view.next.label} →
         </button>
