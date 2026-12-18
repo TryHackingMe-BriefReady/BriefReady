@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { LogIn, LogOut, X } from "lucide-react";
+import { LogIn, LogOut, UserRound, X } from "lucide-react";
 import {
+  fetchDemoEnabled,
   fetchMe,
   fetchProviders,
   signIn,
+  signInDemo,
   signOut,
   signUp,
   startOAuth,
@@ -39,6 +41,7 @@ export function AuthMenu({ initialError }: { initialError?: string | null }) {
   const [open, setOpen] = useState(Boolean(initialError));
   const [mode, setMode] = useState<"in" | "up">("in");
   const [providers, setProviders] = useState<string[]>([]);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
@@ -54,8 +57,12 @@ export function AuthMenu({ initialError }: { initialError?: string | null }) {
     let timer: number | undefined;
     let cancelled = false;
     const load = () =>
-      fetchProviders()
-        .then((list) => !cancelled && setProviders(list))
+      Promise.all([fetchProviders(), fetchDemoEnabled().catch(() => false)])
+        .then(([list, demo]) => {
+          if (cancelled) return;
+          setProviders(list);
+          setDemoEnabled(demo);
+        })
         .catch(() => {
           if (!cancelled && tries++ < 5) timer = window.setTimeout(load, 8000);
         });
@@ -84,6 +91,17 @@ export function AuthMenu({ initialError }: { initialError?: string | null }) {
       setError(
         err instanceof Error ? err.message.replace("Value error, ", "") : "Please try again."
       );
+      setBusy(false);
+    }
+  };
+
+  const continueAsDemo = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await signInDemo();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The demo account is not available.");
       setBusy(false);
     }
   };
@@ -147,6 +165,17 @@ export function AuthMenu({ initialError }: { initialError?: string | null }) {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+            {mode === "in" && demoEnabled && (
+              <button
+                type="button"
+                onClick={continueAsDemo}
+                disabled={busy}
+                className={`${BTN} mt-3 w-full justify-center border-[#0e7c7b]/40 bg-[#0e7c7b]/10 font-semibold text-[#0e7c7b] disabled:opacity-60`}
+              >
+                <UserRound className="h-4 w-4" aria-hidden="true" />
+                Use the demo account (for judges)
+              </button>
+            )}
             {providers.map((p) => (
               <button
                 key={p}

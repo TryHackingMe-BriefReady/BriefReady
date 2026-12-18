@@ -40,6 +40,11 @@ export const signIn = (login: string, password: string) =>
 
 export const signUp = (data: SignUpData) => postAuth("/api/auth/signup", data);
 
+export const signInDemo = () => postAuth("/api/auth/demo", {});
+
+export const fetchDemoEnabled = () =>
+  requestJson<{ enabled: boolean }>("/api/auth/demo").then((r) => r.enabled);
+
 export const fetchProviders = () => requestJson<string[]>("/api/auth/providers");
 
 export const fetchMe = async () =>

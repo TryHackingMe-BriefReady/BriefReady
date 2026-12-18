@@ -38,6 +38,10 @@ if not _SECRET:
     logger.warning("AUTH_SECRET is not set: sign-ins end when the server restarts.")
 
 
+DEMO_USERNAME = "demo"
+DEMO_EMAIL = "demo@briefready.app"
+
+
 class UserORM(Base):
     __tablename__ = "users"
 
@@ -176,6 +180,8 @@ def _limit(request: Request) -> None:
 @router.post("/signup", response_model=AuthOut, status_code=201)
 def sign_up(payload: SignUp, request: Request, db: Session = Depends(get_db)):
     _limit(request)
+    if payload.username == DEMO_USERNAME or payload.email == DEMO_EMAIL:
+        raise HTTPException(409, "That username or email is already registered.")
     user = UserORM(
         **payload.model_dump(exclude={"password"}),
         password_hash=hash_password(payload.password),
@@ -194,8 +200,62 @@ def sign_in(payload: SignIn, request: Request, db: Session = Depends(get_db)):
     _limit(request)
     login = payload.login.strip().lower()
     user = db.query(UserORM).filter(or_(UserORM.username == login, UserORM.email == login)).first()
+    if user and user.username == DEMO_USERNAME and not demo_enabled():
+        user = None
     if not _password_ok(payload.password, user.password_hash if user else None):
         raise HTTPException(401, "Wrong username, email or password.")
+    return AuthOut(token=_session_token(user), user=UserOut.model_validate(user))
+
+
+# ----------------------------------------------------------------- demo account (for judges)
+def demo_enabled() -> bool:
+    """On by default. Set DEMO_ENABLED=false to switch the demo account off."""
+    return os.getenv("DEMO_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _demo_password() -> str:
+    return os.getenv("DEMO_PASSWORD", "").strip() or "BriefReady-Demo-2026"
+
+
+def _ensure_demo_user(db: Session) -> UserORM:
+    """Create the demo user on first use and keep its password in step with DEMO_PASSWORD."""
+    password = _demo_password()
+    user = db.query(UserORM).filter(UserORM.username == DEMO_USERNAME).first()
+    if user is None:
+        user = UserORM(
+            username=DEMO_USERNAME,
+            email=DEMO_EMAIL,
+            name="Demo Judge",
+            date_of_birth=date(2000, 1, 1),
+            password_hash=hash_password(password),
+        )
+        db.add(user)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            user = db.query(UserORM).filter(UserORM.username == DEMO_USERNAME).first()
+    elif not _password_ok(password, user.password_hash):
+        user.password_hash = hash_password(password)
+        db.commit()
+    if user is None:
+        raise HTTPException(503, "The demo account is not available right now.")
+    return user
+
+
+@router.get("/demo")
+def demo_status() -> dict:
+    """Lets the sign-in dialog know whether to offer the one-click demo button."""
+    return {"enabled": demo_enabled()}
+
+
+@router.post("/demo", response_model=AuthOut)
+def demo_sign_in(request: Request, db: Session = Depends(get_db)):
+    """One-click sign-in to the shared demo account."""
+    if not demo_enabled():
+        raise HTTPException(404, "The demo account is not available.")
+    _limit(request)
+    user = _ensure_demo_user(db)
     return AuthOut(token=_session_token(user), user=UserOut.model_validate(user))
 
 
