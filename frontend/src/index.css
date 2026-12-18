@@ -147,3 +147,35 @@ html.dark select {
     animation: none;
   }
 }
+
+/* Guided tips: ring the thing a tip talks about */
+.tour-ring {
+  outline: 2px solid #0e7c7b;
+  outline-offset: 3px;
+  border-radius: 10px;
+  transition: outline-color 0.2s;
+}
+
+/* Placeholders must stay readable */
+::placeholder {
+  color: #6b7280;
+  opacity: 1;
+}
+html.dark ::placeholder {
+  color: #94a3b8;
+}
+html.dark .text-slate-400 {
+  color: #94a3b8;
+}
+
+/* Respect "reduce motion" everywhere, not only on the welcome page */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
