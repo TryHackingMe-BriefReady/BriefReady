@@ -8,6 +8,7 @@ import {
   FileText,
   GitBranch,
   History,
+  Home,
   Loader2,
   Lock,
   Moon,
@@ -818,6 +819,15 @@ export function App({ authError }: { authError?: string | null }) {
             )}
 
             <div className="flex items-center gap-1.5 sm:border-l sm:border-slate-200 sm:pl-2">
+              <button
+                type="button"
+                onClick={() => setShowWelcome(true)}
+                aria-label="Home page"
+                title="Back to the home page"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              >
+                <Home className="h-4 w-4" aria-hidden="true" />
+              </button>
               <AuthMenu initialError={authError} />
               <button
                 type="button"
@@ -842,7 +852,7 @@ export function App({ authError }: { authError?: string | null }) {
                 </button>
               )}
 
-              <HelpMenu onWelcome={() => setShowWelcome(true)} onTips={replayTips} />
+              <HelpMenu onTips={replayTips} />
 
               <button
                 type="button"

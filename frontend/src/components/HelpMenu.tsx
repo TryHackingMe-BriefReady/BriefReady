@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { HelpCircle } from "lucide-react";
 
 interface Props {
-  onWelcome: () => void;
   onTips: () => void;
 }
 
-export function HelpMenu({ onWelcome, onTips }: Props) {
+export function HelpMenu({ onTips }: Props) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
 
@@ -51,7 +50,6 @@ export function HelpMenu({ onWelcome, onTips }: Props) {
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-30 mt-1 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-          {item("How BriefReady works", onWelcome)}
           {item("Replay the quick tips", onTips)}
         </div>
       )}
