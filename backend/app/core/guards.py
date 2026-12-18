@@ -38,25 +38,6 @@ def reset_rate_limiter() -> None:
     with _lock:
         _hits.clear()
 
-def purge_guest_analyses(db: Session, hours: int = 24) -> None:
-    """Guests keep no history: drop their briefs after a day without changes.
-
-    Rows with no owner at all (created before owner keys) are left alone.
-    """
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
-    rows = db.execute(
-        select(AnalysisORM).where(
-            AnalysisORM.owner_hash.is_not(None),
-            ~AnalysisORM.owner_hash.startswith("user:"),
-            AnalysisORM.updated_at < cutoff,
-        )
-    ).scalars().all()
-    for row in rows:
-        db.query(ReplyORM).filter(ReplyORM.analysis_id == row.id).delete()
-        db.delete(row)
-    if rows:
-        db.commit()
-
 
 def check_rate_limit(ip: str, limit: int) -> None:
     if limit <= 0:
@@ -113,6 +94,26 @@ def check_daily_reply_capacity(db: Session, max_daily: int) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=CAPACITY_MESSAGE
         )
+
+
+def purge_guest_analyses(db: Session, hours: int = 24) -> None:
+    """Guests keep no history: drop their briefs after a day without changes.
+
+    Rows with no owner at all (created before owner keys) are left alone.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+    rows = db.execute(
+        select(AnalysisORM).where(
+            AnalysisORM.owner_hash.is_not(None),
+            ~AnalysisORM.owner_hash.startswith("user:"),
+            AnalysisORM.updated_at < cutoff,
+        )
+    ).scalars().all()
+    for row in rows:
+        db.query(ReplyORM).filter(ReplyORM.analysis_id == row.id).delete()
+        db.delete(row)
+    if rows:
+        db.commit()
 
 
 def _aware(dt: datetime) -> datetime:

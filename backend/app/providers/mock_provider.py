@@ -19,6 +19,73 @@ _KB_JSON_RE = re.compile(r"<KB_CANDIDATES>\s*(.*?)\s*</KB_CANDIDATES>", re.DOTAL
 _FINDINGS_JSON_RE = re.compile(
     r"<VALIDATED_FINDINGS>\s*(.*?)\s*</VALIDATED_FINDINGS>", re.DOTALL
 )
+_OPEN_Q_JSON_RE = re.compile(r"<OPEN_QUESTIONS>\s*(.*?)\s*</OPEN_QUESTIONS>", re.DOTALL)
+_EARLIER_JSON_RE = re.compile(
+    r"<EARLIER_CONFIRMED>\s*(.*?)\s*</EARLIER_CONFIRMED>", re.DOTALL
+)
+
+# Concrete-answer detectors per dimension, used to decide whether a reply clause really
+# answers a question (answered) or only mentions the topic vaguely (partial).
+_ANSWER_PATTERNS: dict[str, str] = {
+    "budget": r"\$\s?\d|\b(?:usd|inr|eur)\s?\d|\u20b9\s?\d|\bbudget\b[^.]*\d",
+    "timeline": (
+        r"\b\d+\s+(?:weeks?|days?|months?)\b"
+        r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b"
+        r"|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
+        r"|\b\d{4}-\d{2}-\d{2}\b"
+    ),
+    "payments": (
+        r"\b(stripe|paypal|upi|razorpay|credit card|debit card|apple pay|"
+        r"cash on delivery|bank transfer)\b"
+    ),
+    "ui_ux_style": (
+        r"#[0-9a-f]{3,6}\b|\b(navy|blue|red|green|black|white|teal|orange|yellow|purple|"
+        r"pink|grey|gray)\b|\blogo\b|\bbrand\b|\bfont\b|\breference\b|https?://"
+    ),
+    "content_ownership": (
+        r"\b(we will provide|we'll provide|will supply|we have (?:all )?the|i have|"
+        r"our team will|you write|you create)\b"
+    ),
+    "hosting_domain": r"\b(domain|hosting|aws|vercel|render|godaddy|namecheap)\b",
+    "users_roles": r"\b(admin|staff|customers?|students?|instructors?|managers?|owner)\b",
+    "platform_devices": r"\b(ios|android|desktop|mobile|tablet|responsive|web)\b",
+    "integrations": r"\b(whatsapp|email|sms|csv|excel|pdf|api|webhook|google|calendar)\b",
+    "security_privacy": r"\b(gdpr|ssl|2fa|two-factor|privacy policy|backup|encrypt)\b",
+    "performance": r"\b\d+\s*(?:ms|seconds?|users|visitors|orders)\b",
+    "legal": r"\b(terms|privacy policy|gdpr|license|copyright)\b",
+    "features": (
+        r"\b(blog|gallery|booking|cart|search|chat|newsletter|reviews?|wishlist|"
+        r"notifications?|forum|comments?|feature)\b"
+    ),
+    "pages_screens": (
+        r"\b(pages?|screens?|landing|home|about|contact|gallery|menu|footer|pricing)\b"
+    ),
+    "definition_of_done": r"\b(done|complete[d]?|accept(?:ed|ance)?|sign.?off|approved?)\b",
+    "accessibility": r"\b(wcag|accessib\w*|screen reader|contrast)\b",
+    "maintenance_support": r"\b(maintenance|retainer|warranty|ongoing support|post-launch)\b",
+    "tech_constraints": (
+        r"\b(react|python|django|wordpress|shopify|next\.js|postgres|node|laravel|php)\b"
+    ),
+    "responsibilities": r"\b(we will|you will|client will|we'll handle|you'll handle)\b",
+    "business_goal": r"\b(goal|sell|increase|grow|more customers|sales)\b",
+}
+_OPEN_ENDED_DIMS: frozenset[str] = frozenset(
+    {"features", "pages_screens", "business_goal", "responsibilities", "integrations"}
+)
+_STATIC_RE = re.compile(
+    r"\b(static|simple 1-page|simple one-page|one-page|1-page|single page|"
+    r"just a landing page|no login|no backend)\b",
+    re.IGNORECASE,
+)
+_DYNAMIC_RE = re.compile(
+    r"\b(login|log in|account|dashboard|admin panel|checkout|database|pay online|"
+    r"multi-vendor)\b",
+    re.IGNORECASE,
+)
+_WEB_ONLY_RE = re.compile(r"\b(web only|desktop only|no mobile app)\b", re.IGNORECASE)
+_MOBILE_APP_RE = re.compile(
+    r"\b(ios and android|native mobile app|mobile apps)\b", re.IGNORECASE
+)
 
 _VAGUE_PATTERNS: list[tuple[str, str, str, str]] = [
     (
@@ -216,6 +283,12 @@ class MockLLMProvider(LLMProvider):
             f_match = _FINDINGS_JSON_RE.search(user_prompt)
             findings = json.loads(f_match.group(1)) if f_match else []
             return json.dumps(self._phrase_questions(findings))
+        if name == "LLMReplyMatchOutput":
+            q_match = _OPEN_Q_JSON_RE.search(user_prompt)
+            e_match = _EARLIER_JSON_RE.search(user_prompt)
+            questions = json.loads(q_match.group(1)) if q_match else []
+            earlier = json.loads(e_match.group(1)) if e_match else []
+            return json.dumps(self._match_reply(client_text, questions, earlier))
         raise ValueError(f"Unsupported schema in MockLLMProvider: {name}")
 
     def _classify(self, text: str) -> dict:
@@ -656,6 +729,83 @@ class MockLLMProvider(LLMProvider):
                 )
 
         return {"comparisons": comparisons}
+
+    def _match_reply(
+        self, reply_text: str, questions: list[dict], earlier: list[dict]
+    ) -> dict:
+        """Deterministic reply matcher: always quotes a verbatim clause of the reply."""
+        clauses = _split_clauses(reply_text)
+        answers: list[dict] = []
+        for q in questions:
+            dim = q.get("dimension", "features")
+            pattern = _ANSWER_PATTERNS.get(dim)
+            rx = re.compile(pattern, re.IGNORECASE) if pattern else None
+            concrete: str | None = None
+            vague: str | None = None
+            for c in clauses:
+                # Topical only when a word-boundary pattern for this dimension matches;
+                # greetings and unrelated sentences never answer a question.
+                if rx is not None:
+                    topical = bool(rx.search(c))
+                else:
+                    topical = _infer_dimension_for_clause(c)[0] == dim and dim != "features"
+                if not topical:
+                    continue
+                if _is_vague_only_clause(c):
+                    vague = vague or c
+                else:
+                    concrete = c
+                    break
+            if concrete and dim in _OPEN_ENDED_DIMS:
+                # One mentioned feature/page does not settle an open-ended scope question.
+                answers.append(
+                    {
+                        "question_id": q["id"],
+                        "status": "partial",
+                        "answer_summary": "The reply adds a detail but the topic is still open.",
+                        "quote": concrete,
+                    }
+                )
+            elif concrete:
+                answers.append(
+                    {
+                        "question_id": q["id"],
+                        "status": "answered",
+                        "answer_summary": f"Client states: {concrete.rstrip('.')}.",
+                        "quote": concrete,
+                    }
+                )
+            elif vague:
+                answers.append(
+                    {
+                        "question_id": q["id"],
+                        "status": "partial",
+                        "answer_summary": "The reply mentions this but is still vague.",
+                        "quote": vague,
+                    }
+                )
+            else:
+                answers.append(
+                    {"question_id": q["id"], "status": "unanswered", "quote": None}
+                )
+
+        contradictions: list[dict] = []
+        for e in earlier:
+            joined = " ".join(e.get("quotes") or [])
+            hit: str | None = None
+            if _STATIC_RE.search(joined):
+                hit = next((c for c in clauses if _DYNAMIC_RE.search(c)), None)
+            if hit is None and _WEB_ONLY_RE.search(joined):
+                hit = next((c for c in clauses if _MOBILE_APP_RE.search(c)), None)
+            if hit:
+                contradictions.append(
+                    {
+                        "finding_id": e["id"],
+                        "explanation": "The reply asks for something the earlier request ruled out.",
+                        "quote": hit,
+                    }
+                )
+        return {"answers": answers, "contradictions": contradictions}
 
     def _phrase_questions(self, findings: list[dict]) -> dict:
         questions: list[dict] = []
