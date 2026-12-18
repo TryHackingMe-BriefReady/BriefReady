@@ -47,9 +47,27 @@ export function AuthMenu({ initialError }: { initialError?: string | null }) {
     fetchMe().then(setUser).catch(() => {});
   }, []);
 
+  // Load the sign-in methods as soon as the page opens (this also wakes a sleeping
+  // free-tier server) and retry a few times if it is not ready yet.
+  useEffect(() => {
+    let tries = 0;
+    let timer: number | undefined;
+    let cancelled = false;
+    const load = () =>
+      fetchProviders()
+        .then((list) => !cancelled && setProviders(list))
+        .catch(() => {
+          if (!cancelled && tries++ < 5) timer = window.setTimeout(load, 8000);
+        });
+    load();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   useEffect(() => {
     if (!open) return;
-    fetchProviders().then(setProviders).catch(() => {});
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
