@@ -4,10 +4,12 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  HelpCircle,
   Info,
   LayoutGrid,
   Pencil,
   Quote as QuoteIcon,
+  SearchX,
   Trash2,
   X,
 } from "lucide-react";
@@ -25,9 +27,12 @@ import {
   PriorityBadge,
   ReplyVersionBadge,
   ResolutionBadge,
+  STATUS_HELP,
   StatusBadge,
+  WHY_TIPS,
   evidenceFlagLabel,
 } from "./StatusBadges";
+import { EmptyState } from "./EmptyState";
 
 interface AuditTabProps {
   findings: Finding[];
@@ -39,6 +44,9 @@ interface AuditTabProps {
   onPatchFinding: (patch: FindingPatchPayload) => Promise<void>;
   onToggleRecommendedQuestion: (kbId: string) => Promise<void>;
   onDismissRecommended: (kbId: string) => Promise<void>;
+  hiddenIds: ReadonlySet<string>;
+  onToast: (msg: string, undo?: () => void) => void;
+  onDeferDelete: (label: string, id: string, commit: () => Promise<void>) => void;
 }
 
 const PRIORITY_ORDER: Record<PriorityLevel, number> = {
@@ -71,6 +79,9 @@ export const AuditTab: React.FC<AuditTabProps> = ({
   onPatchFinding,
   onToggleRecommendedQuestion,
   onDismissRecommended,
+  hiddenIds,
+  onToast,
+  onDeferDelete,
 }) => {
   const [statusFilter, setStatusFilter] = useState<FindingStatus | "all">("all");
   const [areaFilter, setAreaFilter] = useState<string>("all");
@@ -88,6 +99,14 @@ export const AuditTab: React.FC<AuditTabProps> = ({
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolveAnswer, setResolveAnswer] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+  const [whyOpen, setWhyOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggleWhy = (id: string) =>
+    setWhyOpen((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   const areas = Array.from(new Set(coverage.map((c) => c.area)));
 
@@ -105,7 +124,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         PRIORITY_ORDER[b.priority || "optional"]
     );
 
-  const filtered = findings.filter(matchesFilter);
+  const shown = findings.filter((f) => !hiddenIds.has(f.id));
+  const filtered = shown.filter(matchesFilter);
 
   const openConflicts = filtered.filter(
     (f) => f.status === "conflicting" && f.resolution.state === "open"
@@ -131,7 +151,12 @@ export const AuditTab: React.FC<AuditTabProps> = ({
     setEditPriority(f.priority || "important");
   };
 
+  const undoResolution = (id: string) => () => {
+    void onPatchFinding({ id, resolution: { state: "open", answer: null } }).catch(() => {});
+  };
+
   const saveEdit = async (id: string) => {
+    const before = findings.find((f) => f.id === id);
     setBusyId(id);
     try {
       await onPatchFinding({
@@ -141,6 +166,15 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         priority: editPriority,
       });
       setEditingId(null);
+      if (before)
+        onToast("Finding updated", () => {
+          void onPatchFinding({
+            id,
+            statement: before.statement,
+            note: before.note ?? "",
+            priority: before.priority ?? "important",
+          }).catch(() => {});
+        });
     } catch {
       // Error banner is displayed by parent App
     } finally {
@@ -158,6 +192,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
       });
       setResolvingId(null);
       setResolveAnswer("");
+      onToast("Marked as answered", undoResolution(id));
     } catch {
       // Error banner is displayed by parent App
     } finally {
@@ -175,6 +210,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           answer: "Deferred to later phase / out of scope",
         },
       });
+      onToast("Moved out of scope", undoResolution(id));
     } catch {
       // Error banner is displayed by parent App
     } finally {
@@ -196,13 +232,12 @@ export const AuditTab: React.FC<AuditTabProps> = ({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    setBusyId(id);
-    try {
-      await onPatchFinding({ id, delete: true });
-    } finally {
-      setBusyId(null);
-    }
+  // The finding is hidden at once and only deleted for good once the undo window closes.
+  const handleDelete = (f: Finding) => {
+    const label = f.statement.length > 40 ? `${f.statement.slice(0, 40)}…` : f.statement;
+    onDeferDelete(`Removed “${label}”`, f.id, async () => {
+      await onPatchFinding({ id: f.id, delete: true });
+    });
   };
 
   const renderFindingCard = (f: Finding) => {
@@ -259,7 +294,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => handleDelete(f.id)}
+              onClick={() => handleDelete(f)}
               aria-label={`Delete finding ${f.statement}`}
               className="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
               title="Remove"
@@ -354,11 +389,30 @@ export const AuditTab: React.FC<AuditTabProps> = ({
                 onClick={() => onJumpToQuote(f.id)}
                 className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-left text-[11px] text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-slate-900"
                 title="Locate quote in original request"
+                data-tour-target="quote"
               >
                 <QuoteIcon className="h-3 w-3 shrink-0 text-slate-400" />
                 <span className="italic">“{q.text}”</span>
               </button>
               )
+            )}
+          </div>
+        )}
+
+        {f.status !== "confirmed" && (
+          <div className="mt-2">
+            <button
+              type="button"
+              aria-expanded={whyOpen.has(f.id)}
+              onClick={() => toggleWhy(f.id)}
+              className="text-[11px] font-medium text-[#0a5f5e] underline-offset-2 hover:underline dark:text-teal-300"
+            >
+              {whyOpen.has(f.id) ? "Hide" : `Why is this ${f.status}?`}
+            </button>
+            {whyOpen.has(f.id) && (
+              <p className="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700">
+                {WHY_TIPS[f.status]}
+              </p>
             )}
           </div>
         )}
@@ -469,8 +523,8 @@ export const AuditTab: React.FC<AuditTabProps> = ({
               (st) => {
                 const count =
                   st === "all"
-                    ? findings.length
-                    : findings.filter((f) => f.status === st).length;
+                    ? shown.length
+                    : shown.filter((f) => f.status === st).length;
                 return (
                   <button
                     key={st}
@@ -490,6 +544,20 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowHelp(!showHelp)}
+              aria-expanded={showHelp}
+              aria-label="What do these labels mean?"
+              title="What do these labels mean?"
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border ${
+                showHelp
+                  ? "border-[#b3d5d4] bg-[#ddf3f1] text-[#0a5f5e]"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
             <select
               id="audit-area-filter"
               name="auditAreaFilter"
@@ -527,7 +595,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({
         {(areaFilter !== "all" || dimensionFilter !== "all" || statusFilter !== "all") && (
           <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-xs text-slate-600">
             <span>
-              Showing {filtered.length} of {findings.length} items
+              Showing {filtered.length} of {shown.length} items
               {dimensionFilter !== "all" ? ` · ${dimensionFilter.replace(/_/g, " ")}` : ""}
             </span>
             <button
@@ -541,6 +609,22 @@ export const AuditTab: React.FC<AuditTabProps> = ({
             >
               Clear filters
             </button>
+          </div>
+        )}
+
+        {showHelp && (
+          <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+            {(["confirmed", "unclear", "missing", "conflicting"] as const).map((s) => (
+              <div key={s} className="flex items-start gap-2 text-xs text-slate-700">
+                <span className="w-[6.5rem] shrink-0">
+                  <StatusBadge status={s} />
+                </span>
+                <span className="pt-0.5">{STATUS_HELP[s]}</span>
+              </div>
+            ))}
+            <p className="text-[11px] text-slate-600">
+              “Client-confirmed” means the client agreed to it themselves through the share link.
+            </p>
           </div>
         )}
 
@@ -586,6 +670,22 @@ export const AuditTab: React.FC<AuditTabProps> = ({
           </div>
         )}
       </div>
+
+      {shown.length > 0 && filtered.length === 0 && (
+        <EmptyState
+          icon={SearchX}
+          title="No findings match this filter"
+          hint="Try a different label or area, or show everything again."
+          action={{
+            label: "Clear filters",
+            onClick: () => {
+              setAreaFilter("all");
+              setDimensionFilter("all");
+              setStatusFilter("all");
+            },
+          }}
+        />
+      )}
 
       {/* 1. Conflict Spotlight (pinned if present) */}
       {openConflicts.length > 0 && (

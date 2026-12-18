@@ -10,7 +10,6 @@ import {
   History,
   Loader2,
   Lock,
-  HelpCircle,
   Moon,
   RotateCcw,
   ShieldAlert,
@@ -33,6 +32,12 @@ import {
 import { AuditTab } from "./components/AuditTab";
 import { AuthMenu } from "./components/AuthMenu";
 import { WelcomePage } from "./components/WelcomePage";
+import { HelpMenu } from "./components/HelpMenu";
+import { JourneyBar } from "./components/JourneyBar";
+import { QuickTour } from "./components/QuickTour";
+import { ReadinessCard } from "./components/ReadinessCard";
+import { journey, readinessView, type TabId } from "./utils/guidance";
+import { markTourDone, resetTour, tourDone } from "./tour";
 import { markWelcomeSeen, shouldShowWelcome } from "./welcome";
 import { BriefTab } from "./components/BriefTab";
 import { ChecklistTab } from "./components/ChecklistTab";
@@ -86,7 +91,12 @@ export function App({ authError }: { authError?: string | null }) {
   const [progressText, setProgressText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorCanRetry, setErrorCanRetry] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<TabId>>(new Set(["audit"]));
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
+  const toastExpireRef = useRef<(() => void) | null>(null);
+  const pendingDeleteRef = useRef<(() => Promise<void>) | null>(null);
   const [activeTab, setActiveTab] = useState<RightTab>("audit");
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("review");
   const [showDevPlanModal, setShowDevPlanModal] = useState(false);
@@ -130,10 +140,52 @@ export function App({ authError }: { authError?: string | null }) {
     handoff: null,
   });
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
+  // A message with an undo stays longer. `onExpire` runs when its undo window closes.
+  const showToast = (msg: string, undo?: () => void, onExpire?: () => void) => {
+    toastExpireRef.current?.();
+    toastExpireRef.current = onExpire ?? null;
+    setToast({ msg, undo });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2600);
+    toastTimerRef.current = window.setTimeout(
+      () => {
+        toastExpireRef.current?.();
+        toastExpireRef.current = null;
+        setToast(null);
+      },
+      undo ? 6500 : 2600
+    );
+  };
+
+  const runUndo = () => {
+    const undo = toast?.undo;
+    toastExpireRef.current = null;
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast(null);
+    undo?.();
+  };
+
+  const flushPendingDelete = () => {
+    const run = pendingDeleteRef.current;
+    pendingDeleteRef.current = null;
+    if (run) void run().catch(() => {});
+  };
+
+  // Hide at once, delete for good only when the undo window closes.
+  const deferDelete = (label: string, id: string, commit: () => Promise<void>) => {
+    showToast(
+      label,
+      () => {
+        pendingDeleteRef.current = null;
+        setHiddenIds((s) => {
+          const next = new Set(s);
+          next.delete(id);
+          return next;
+        });
+      },
+      flushPendingDelete
+    );
+    pendingDeleteRef.current = commit;
+    setHiddenIds((s) => new Set(s).add(id));
   };
 
   useEffect(() => {
@@ -576,12 +628,46 @@ export function App({ authError }: { authError?: string | null }) {
     }
   };
 
-  const readinessBannerColor =
-    analysis?.readiness.ready_signal === "no_critical_blockers"
-      ? "border-[#b7e1cc] bg-[#d8f0e4] text-[#0f5132] dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-      : analysis?.readiness.ready_signal === "review_warnings"
-      ? "border-[#f5dfa1] bg-[#fef3d2] text-[#7c5206] dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
-      : "border-[#f5c6c2] bg-[#fdecea] text-[#b42318] dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200";
+  useEffect(() => {
+    setVisitedTabs((s) => (s.has(activeTab) ? s : new Set(s).add(activeTab)));
+  }, [activeTab]);
+
+  useEffect(() => {
+    setVisitedTabs(new Set(["audit"]));
+    return () => flushPendingDelete(); // never lose a removal when leaving a brief
+  }, [analysis?.id]);
+
+  // First visit to the results: offer three short tips, once.
+  useEffect(() => {
+    if (analysis && !loading && !showWelcome && workspaceView === "review" && tourStep === null && !tourDone()) {
+      setTourStep(0);
+    }
+  }, [analysis?.id, loading, showWelcome, workspaceView, tourStep]);
+
+  useEffect(() => {
+    if (tourStep === null) return;
+    setMobilePane(tourStep === 0 ? "original" : "review");
+    if (tourStep === 1) setActiveTab("audit");
+  }, [tourStep]);
+
+  const goTab = (tab: TabId) => {
+    setWorkspaceView("review");
+    setMobilePane("review");
+    setActiveTab(tab);
+    window.setTimeout(
+      () => document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: "nearest" }),
+      60
+    );
+  };
+
+  const replayTips = () => {
+    resetTour();
+    setWorkspaceView("review");
+    setTourStep(analysis ? 0 : null);
+  };
+
+  const readiness = analysis ? readinessView(analysis) : null;
+  const steps = analysis ? journey(analysis, visitedTabs) : [];
 
   const closeWelcome = (sample = false) => {
     markWelcomeSeen();
@@ -694,7 +780,7 @@ export function App({ authError }: { authError?: string | null }) {
                     }`}
                   >
                     <ClipboardList className="h-3.5 w-3.5" />
-                    Brief & Audit
+                    Review
                   </button>
                   <button
                     type="button"
@@ -706,16 +792,17 @@ export function App({ authError }: { authError?: string | null }) {
                     }`}
                   >
                     <GitBranch className="h-3.5 w-3.5" />
-                    Dev Diagram ({analysis.dev_flow?.nodes?.length || 0})
+                    Project flow ({analysis.dev_flow?.nodes?.length || 0})
                   </button>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setShowDevPlanModal(true)}
+                  title="Download the project document (Word or PDF)"
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-semibold text-white hover:bg-[#0a5f5e]"
                 >
-                  <FileDown className="h-3.5 w-3.5" /> Doc / PDF
+                  <FileDown className="h-3.5 w-3.5" /> Export
                 </button>
               </>
             )}
@@ -745,15 +832,7 @@ export function App({ authError }: { authError?: string | null }) {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => setShowWelcome(true)}
-                aria-label="How BriefReady works"
-                title="How BriefReady works"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-              >
-                <HelpCircle className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <HelpMenu onWelcome={() => setShowWelcome(true)} onTips={replayTips} />
 
               <button
                 type="button"
@@ -958,6 +1037,8 @@ export function App({ authError }: { authError?: string | null }) {
         {/* Split-Pane Review Workspace */}
         {analysis && (
           <div className="space-y-4">
+            <JourneyBar steps={steps} onGo={goTab} />
+
             {/* Mobile Pane Switcher */}
             <div className="flex rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
               <button
@@ -969,7 +1050,7 @@ export function App({ authError }: { authError?: string | null }) {
                     : "text-slate-600"
                 }`}
               >
-                Original Request
+                Client’s message
               </button>
               <button
                 type="button"
@@ -980,7 +1061,7 @@ export function App({ authError }: { authError?: string | null }) {
                     : "text-slate-600"
                 }`}
               >
-                Review & Brief
+                Review
               </button>
             </div>
 
@@ -1105,20 +1186,7 @@ export function App({ authError }: { authError?: string | null }) {
                     </div>
                   )}
 
-                  {/* Readiness Bar */}
-                  <div
-                    className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${readinessBannerColor}`}
-                  >
-                    <span className="font-semibold">
-                      {analysis.readiness.status_label}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium">
-                      <span>{analysis.readiness.confirmed_count} confirmed</span>
-                      <span>{analysis.readiness.open_unclear_count} unclear</span>
-                      <span>{analysis.readiness.open_missing_count} missing</span>
-                      <span>{analysis.readiness.open_conflict_count} conflicts</span>
-                    </div>
-                  </div>
+                  {readiness && <ReadinessCard view={readiness} onGo={goTab} />}
                 </div>
 
                 <SharePanel
@@ -1135,11 +1203,11 @@ export function App({ authError }: { authError?: string | null }) {
                 >
                   {(
                     [
-                      { id: "audit", label: `Audit (${analysis.findings.length})` },
+                      { id: "audit", label: `Findings (${analysis.findings.length})` },
                       { id: "brief", label: "Brief" },
                       {
                         id: "checklist",
-                        label: `Checklist (${analysis.deliverables.length})`,
+                        label: `To-do (${analysis.deliverables.length})`,
                       },
                       {
                         id: "questions",
@@ -1149,7 +1217,7 @@ export function App({ authError }: { authError?: string | null }) {
                         id: "replies",
                         label: `Replies (${analysis.replies?.length ?? 0})`,
                       },
-                      { id: "handoff", label: "Handoff" },
+                      { id: "handoff", label: "Build plan" },
                     ] as const
                   ).map((t, idx, allTabs) => (
                     <button
@@ -1159,6 +1227,7 @@ export function App({ authError }: { authError?: string | null }) {
                         tabRefs.current[t.id] = el;
                       }}
                       role="tab"
+                      data-tour-target={t.id === "questions" ? "questions-tab" : undefined}
                       aria-selected={activeTab === t.id}
                       aria-controls={`tabpanel-${t.id}`}
                       tabIndex={activeTab === t.id ? 0 : -1}
@@ -1202,6 +1271,9 @@ export function App({ authError }: { authError?: string | null }) {
                       onPatchFinding={handlePatchFinding}
                       onToggleRecommendedQuestion={handleToggleRecommendedQuestion}
                       onDismissRecommended={handleDismissRecommended}
+                      hiddenIds={hiddenIds}
+                      onToast={showToast}
+                      onDeferDelete={deferDelete}
                     />
                   </div>
                 )}
@@ -1228,6 +1300,7 @@ export function App({ authError }: { authError?: string | null }) {
                     <ChecklistTab
                       items={analysis.deliverables}
                       onUpdateDeliverables={handleUpdateDeliverables}
+                      onToast={showToast}
                     />
                   </div>
                 )}
@@ -1247,7 +1320,11 @@ export function App({ authError }: { authError?: string | null }) {
 
                 {activeTab === "handoff" && (
                   <div role="tabpanel" id="tabpanel-handoff" aria-labelledby="tab-handoff">
-                    <HandoffTab key={analysis.updated_at} analysisId={analysis.id} />
+                    <HandoffTab
+                      key={analysis.updated_at}
+                      analysisId={analysis.id}
+                      onOpenFindings={() => goTab("audit")}
+                    />
                   </div>
                 )}
 
@@ -1264,6 +1341,7 @@ export function App({ authError }: { authError?: string | null }) {
                       onSubmit={handleAddReply}
                       onClearError={() => setReplyError(null)}
                       onCopied={showToast}
+                      onOpenQuestions={() => goTab("questions")}
                     />
                   </div>
                 )}
@@ -1401,14 +1479,35 @@ export function App({ authError }: { authError?: string | null }) {
         </div>
       )}
       {/* Toast Feedback */}
-      {toastMsg && (
+      {tourStep !== null && analysis && (
+        <QuickTour
+          step={tourStep}
+          onStep={setTourStep}
+          onClose={() => {
+            markTourDone();
+            setTourStep(null);
+          }}
+        />
+      )}
+      {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-[#14213d] px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+          className={`fixed right-4 z-50 inline-flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-xl border border-slate-200 bg-[#14213d] px-4 py-2.5 text-xs font-medium text-white shadow-lg ${
+            tourStep !== null ? "bottom-44 sm:bottom-4" : "bottom-4"
+          }`}
         >
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-          <span>{toastMsg}</span>
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+          <span className="min-w-0">{toast.msg}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={runUndo}
+              className="shrink-0 rounded-md px-2 py-1 font-semibold text-teal-200 underline-offset-2 hover:underline focus-visible:outline-white"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>

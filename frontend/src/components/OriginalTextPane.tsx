@@ -185,7 +185,7 @@ export const OriginalTextPane: React.FC<OriginalTextPaneProps> = ({
       ) : (
         <>
           {/* Legend (uses text + line style + color, never color alone) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f9f8f5] px-4 py-2 text-[11px] text-slate-600 dark:bg-slate-800/60">
+          <div data-tour-target="legend" className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f9f8f5] px-4 py-2 text-[11px] text-slate-600 dark:bg-slate-800/60">
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block rounded border-b-2 border-[#0e7c7b] bg-[#d8f0e4] px-1.5 py-0.5 font-medium text-[#0f5132]">

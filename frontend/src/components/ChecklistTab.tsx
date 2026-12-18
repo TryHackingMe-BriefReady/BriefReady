@@ -15,11 +15,13 @@ import { formatChecklistMarkdown } from "../utils/formatters";
 interface ChecklistTabProps {
   items: DeliverableItem[];
   onUpdateDeliverables: (next: DeliverableItem[]) => Promise<void>;
+  onToast: (msg: string, undo?: () => void) => void;
 }
 
 export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   items,
   onUpdateDeliverables,
+  onToast,
 }) => {
   const [newText, setNewText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -38,8 +40,16 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
     );
   };
 
+  const short = (t: string) => (t.length > 40 ? `${t.slice(0, 40)}…` : t);
+  const undoTo = (previous: DeliverableItem[]) => () => {
+    void onUpdateDeliverables(previous).catch(() => {});
+  };
+
   const deleteItem = async (id: string) => {
+    const previous = items;
+    const gone = items.find((d) => d.id === id);
     await onUpdateDeliverables(items.filter((d) => d.id !== id));
+    if (gone) onToast(`Removed “${short(gone.text)}”`, undoTo(previous));
   };
 
   const moveItem = async (idx: number, dir: -1 | 1) => {
@@ -53,10 +63,12 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
 
   const saveRename = async (id: string) => {
     if (!editValue.trim()) return;
+    const previous = items;
     await onUpdateDeliverables(
       items.map((d) => (d.id === id ? { ...d, text: editValue.trim() } : d))
     );
     setEditingId(null);
+    onToast("Renamed", undoTo(previous));
   };
 
   const addItem = async (e: React.FormEvent) => {
@@ -99,7 +111,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         {items.length === 0 ? (
           <p className="py-4 text-center text-sm text-slate-500">
-            No confirmed deliverables yet. Resolve open items in the Audit tab or add a confirmed deliverable below.
+            No confirmed deliverables yet. Resolve open items in the Findings tab or add a confirmed deliverable below.
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -176,7 +188,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
                     disabled={idx === 0}
                     onClick={() => moveItem(idx, -1)}
                     aria-label="Move up"
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                    className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
                   </button>
@@ -185,7 +197,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
                     disabled={idx === items.length - 1}
                     onClick={() => moveItem(idx, 1)}
                     aria-label="Move down"
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                    className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>
@@ -196,7 +208,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
                       setEditValue(item.text);
                     }}
                     aria-label={`Rename ${item.text}`}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
@@ -204,7 +216,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
                     type="button"
                     onClick={() => deleteItem(item.id)}
                     aria-label={`Delete ${item.text}`}
-                    className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                    className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
