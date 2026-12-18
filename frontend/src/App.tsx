@@ -661,9 +661,13 @@ export function App({ authError }: { authError?: string | null }) {
   };
 
   const replayTips = () => {
-    resetTour();
+    resetTour(); // the tips will also start by themselves on the next results screen
+    if (!analysis) {
+      showToast("The tips point at your results. Analyse a request and they will start.");
+      return;
+    }
     setWorkspaceView("review");
-    setTourStep(analysis ? 0 : null);
+    setTourStep(0);
   };
 
   const readiness = analysis ? readinessView(analysis) : null;
