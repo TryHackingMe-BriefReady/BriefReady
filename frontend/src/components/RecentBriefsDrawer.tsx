@@ -7,8 +7,10 @@ import {
   Search,
   Trash2,
   X,
+  FileClock,
 } from "lucide-react";
 import { deleteAnalysis, listAnalyses } from "../api";
+import { EmptyState } from "./EmptyState";
 import type { AnalysisListItem } from "../types";
 
 interface RecentBriefsDrawerProps {
@@ -184,9 +186,15 @@ export const RecentBriefsDrawer: React.FC<RecentBriefsDrawerProps> = ({
           )}
 
           {!loading && !error && items.length === 0 && (
-            <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              No saved briefs match your search yet. Run an analysis to save one here.
-            </div>
+            <EmptyState
+              icon={FileClock}
+              title={query.trim() ? "No briefs match your search" : "No saved briefs yet"}
+              hint={
+                query.trim()
+                  ? "Try a different word from the client’s message."
+                  : "Briefs you analyse appear here. Guests keep them for the day; sign in to keep them for good."
+              }
+            />
           )}
 
           {!loading &&

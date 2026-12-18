@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { ListChecks } from "lucide-react";
 import { requestJson } from "../api";
+import { EmptyState } from "./EmptyState";
 import { ownerKey } from "../ownerKey";
 import { authHeader } from "../token";
 
@@ -85,7 +87,13 @@ function num(
 }
 
 /** Keyed by the analysis' updated_at, so it reloads whenever findings change. */
-export function HandoffTab({ analysisId }: { analysisId: string }) {
+export function HandoffTab({
+  analysisId,
+  onOpenFindings,
+}: {
+  analysisId: string;
+  onOpenFindings?: () => void;
+}) {
   const [pack, setPack] = useState<Pack | null>(null);
   const [est, setEst] = useState<Estimate | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -149,7 +157,16 @@ export function HandoffTab({ analysisId }: { analysisId: string }) {
             </button>
           </div>
         </div>
-        {pack.stories.length === 0 && <p className="mt-2">Confirm requirements to get stories.</p>}
+        {pack.stories.length === 0 && (
+          <div className="mt-3">
+            <EmptyState
+              icon={ListChecks}
+              title="No stories yet"
+              hint="Stories are built from requirements the client has confirmed. Confirm or answer items in Findings first."
+              action={onOpenFindings && { label: "Review findings", onClick: onOpenFindings }}
+            />
+          </div>
+        )}
         {pack.stories.map((s) => (
           <details key={s.id} className="mt-2 border-t border-slate-100 pt-2">
             <summary className="cursor-pointer font-medium">
@@ -170,6 +187,7 @@ export function HandoffTab({ analysisId }: { analysisId: string }) {
 
       <section className={CARD}>
         <h3 className="text-sm font-semibold">Blocked discovery spikes ({pack.blocked.length})</h3>
+        {pack.blocked.length === 0 && <p className="mt-2">Nothing is blocked. Every open item has an answer.</p>}
         <ul className="mt-2 list-disc space-y-1 pl-4">
           {pack.blocked.map((b) => (
             <li key={b.id}>

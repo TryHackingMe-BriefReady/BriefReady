@@ -16,6 +16,20 @@ import type {
   ResolutionState,
 } from "../types";
 
+export const STATUS_HELP: Record<FindingStatus, string> = {
+  confirmed: "The client clearly said it, and the quote proves it.",
+  unclear: "The client mentioned it, but the wording can be read more than one way.",
+  missing: "Nothing in the request covers this yet, so it cannot be quoted.",
+  conflicting: "Two statements disagree. Settle which one wins before you quote.",
+};
+
+export const WHY_TIPS: Record<FindingStatus, string> = {
+  confirmed: STATUS_HELP.confirmed,
+  unclear: "The client’s own words (quoted above) allow more than one reading. Ask for an exact value, a number or an example.",
+  missing: "Nothing in the message covers this area, so there is no quote to back it. Ask for it before you estimate.",
+  conflicting: "Two of the client’s statements cannot both be true. Ask which one they mean, then resolve it here.",
+};
+
 export const StatusBadge: React.FC<{ status: FindingStatus }> = ({ status }) => {
   const styles: Record<
     FindingStatus,
@@ -46,6 +60,7 @@ export const StatusBadge: React.FC<{ status: FindingStatus }> = ({ status }) => 
   const Icon = cfg.Icon;
   return (
     <span
+      title={STATUS_HELP[status]}
       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cfg.bg}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />

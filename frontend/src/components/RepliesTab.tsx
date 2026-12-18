@@ -7,10 +7,12 @@ import {
   Loader2,
   Lock,
   MessageSquarePlus,
+  MessageSquareReply,
   Quote as QuoteIcon,
   Sparkles,
 } from "lucide-react";
 import { SAMPLE_CLIENT_REPLY } from "../samples";
+import { EmptyState } from "./EmptyState";
 import type { AnalysisResponse, ReplyRecord } from "../types";
 import {
   buildDiffChips,
@@ -32,6 +34,7 @@ interface RepliesTabProps {
   onSubmit: (text: string) => Promise<boolean>;
   onClearError: () => void;
   onCopied: (message: string) => void;
+  onOpenQuestions?: () => void;
 }
 
 const TONE_CLASS: Record<DiffTone, string> = {
@@ -229,7 +232,7 @@ const ReplyCard: React.FC<{
                   Resolved with verified quote
                 </div>
                 <SideBySide
-                  leftLabel="What we asked (v1)"
+                  leftLabel="What we asked"
                   left={
                     <ul className="space-y-1 text-xs text-slate-800 dark:text-slate-100">
                       {g.answers.map((a) => (
@@ -291,7 +294,7 @@ const ReplyCard: React.FC<{
                       {c.statement}
                     </p>
                     <SideBySide
-                      leftLabel="Original request (v1)"
+                      leftLabel="Original request"
                       left={
                         <p className="text-xs italic text-slate-500">
                           Not mentioned in the original request.
@@ -324,7 +327,7 @@ const ReplyCard: React.FC<{
                 </p>
                 {c.kind === "against_earlier" ? (
                   <SideBySide
-                    leftLabel="Earlier (v1)"
+                    leftLabel="Earlier"
                     left={
                       <div className="space-y-1">
                         {c.earlier_quotes.map((t) => (
@@ -448,6 +451,7 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
   onSubmit,
   onClearError,
   onCopied,
+  onOpenQuestions,
 }) => {
   const [text, setText] = useState("");
   const replies = analysis.replies ?? [];
@@ -474,7 +478,7 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Client replies
               <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                Version 1 · locked baseline
+                Original request · locked
               </span>
             </h3>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
@@ -490,7 +494,7 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
             htmlFor="client-reply-input"
             className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
           >
-            Paste the client’s reply (v{(analysis.current_version ?? 1) + 1})
+            Paste the client’s reply
           </label>
           <textarea
             id="client-reply-input"
@@ -553,11 +557,12 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
       </section>
 
       {replies.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700">
-          No replies yet. Send the questions from the Questions tab, then paste the client’s
-          answer above to see what was resolved, what is new and what contradicts the
-          original request.
-        </p>
+        <EmptyState
+          icon={MessageSquareReply}
+          title="No replies yet"
+          hint="Send your questions, then paste the client’s answer above. You will see what it settles, what is new and what contradicts the original request."
+          action={onOpenQuestions && { label: "Open the questions", onClick: onOpenQuestions }}
+        />
       ) : (
         [...replies]
           .sort((a, b) => b.version - a.version)

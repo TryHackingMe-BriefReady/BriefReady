@@ -24,7 +24,7 @@ describe("RepliesTab (rendered with a real backend response)", () => {
   const html = render({ current_version: 2, replies: [BAKERY_REPLY] });
 
   it("shows the locked baseline and the reply card", () => {
-    expect(html).toContain("Version 1 \u00b7 locked baseline");
+    expect(html).toContain("Original request \u00b7 locked");
     expect(html).toContain("Reply v2");
   });
 
