@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
-import { Copy, RefreshCw, Share2 } from "lucide-react";
+import { Copy, Link2, RefreshCw } from "lucide-react";
 import { createShare, getShare, revokeShare, type ShareStatus } from "../shareApi";
 
 interface Props {
   analysisId: string;
+  /** How many questions are ticked: the client link shows exactly those. */
+  selectedCount: number;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
 const BTN =
-  "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50";
+  "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50";
 
-export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
+/** "Let the client answer online": lives inside the Questions tab, in the client view only. */
+export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify }: Props) {
   const [share, setShare] = useState<ShareStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +32,7 @@ export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
   }, [analysisId]);
 
   const url = share ? `${window.location.origin}/share/${share.token}` : "";
+  const nothingTicked = selectedCount === 0;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -52,19 +56,23 @@ export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
-      <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <h4 className="text-xs font-semibold text-slate-900">Or let the client answer online</h4>
+      <p className="mt-0.5 text-xs text-slate-600">
+        They open a link, see your {selectedCount} ticked question{selectedCount === 1 ? "" : "s"} and type their
+        answers. Their answers come back to the Replies tab, with no copy-pasting.
+      </p>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {(!share || share.submitted_at) && (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || nothingTicked}
             className={BTN}
-            onClick={() =>
-              run(async () => setShare(await createShare(analysisId)))
-            }
+            onClick={() => run(async () => setShare(await createShare(analysisId)))}
           >
-            <Share2 className="h-3.5 w-3.5" />
-            {share ? "Create a new client link" : "Share client link"}
+            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {share ? "Create a new client link" : "Create client link"}
           </button>
         )}
         {share && (
@@ -74,10 +82,10 @@ export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
               aria-label="Client link"
               value={url}
               onFocus={(e) => e.target.select()}
-              className="h-8 w-full min-w-0 rounded-lg sm:w-auto sm:flex-1 border border-slate-300 bg-slate-50 px-2"
+              className="h-8 w-full min-w-0 rounded-lg border border-slate-300 bg-slate-50 px-2 text-xs sm:w-auto sm:flex-1"
             />
             <button type="button" className={BTN} onClick={() => void copy(url)}>
-              <Copy className="h-3.5 w-3.5" /> Copy
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy link
             </button>
             <button
               type="button"
@@ -85,12 +93,18 @@ export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
               className={BTN}
               onClick={() =>
                 run(async () => {
-                  setShare(await getShare(analysisId));
+                  const fresh = await getShare(analysisId);
+                  setShare(fresh);
                   await onRefresh();
+                  onNotify(
+                    fresh?.submitted_at
+                      ? "The client’s answers are in. See the Replies tab."
+                      : "No answers yet."
+                  );
                 })
               }
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Check for answers
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Check for answers
             </button>
             <button
               type="button"
@@ -109,15 +123,19 @@ export function SharePanel({ analysisId, onRefresh, onNotify }: Props) {
           </>
         )}
       </div>
+
+      {nothingTicked && !share && (
+        <p className="mt-2 text-xs text-slate-600">Tick at least one question below to create a link.</p>
+      )}
       {share && (
-        <p className="mt-2 text-slate-500">
+        <p className="mt-2 text-xs text-slate-600">
           {share.submitted_at
-            ? "The client has sent their confirmation. See the Replies tab for any answers."
-            : "Anyone with this link can view the brief and answer once. Ticked questions are shown."}
+            ? "The client has sent their answers. Open the Replies tab to see them."
+            : "One link, one submission. Turn it off any time."}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-rose-600">
+        <p role="alert" className="mt-2 text-xs text-rose-600">
           {error}
         </p>
       )}

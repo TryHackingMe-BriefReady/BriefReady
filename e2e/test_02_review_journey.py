@@ -86,14 +86,46 @@ def test_deleting_and_editing_a_finding_can_be_undone(page):
     expect(finding_cards(page)).to_have_count(count - 1)  # gone for good after the undo window
 
 
-def test_questions_tab_offers_messages_to_send(page):
+def test_questions_tab_lets_you_choose_who_it_is_for_and_shows_the_result_at_once(page):
     open_app(page)
     analyze(page)
     tab(page, "questions")
-    expect(page.get_by_role("button", name=re.compile(r"Copy Selected \(\d+\)"))).to_be_visible()
-    page.get_by_role("button", name="Internal notes").click()
-    page.get_by_role("button", name="Client message").click()
-    expect(page.get_by_role("heading", name=re.compile("Critical")).first).to_be_visible()
+    preview = page.get_by_label("Preview of the text you will copy")
+
+    # To the client (default): a friendly message, and the link controls are right here
+    expect(page.get_by_role("radio", name=re.compile("To the client"))).to_have_attribute("aria-checked", "true")
+    expect(preview).to_contain_text("Hi! Thanks for sharing the project details")
+    expect(preview).to_be_in_viewport()  # visible without scrolling
+    expect(page.get_by_role("button", name=re.compile(r"Copy message \(\d+\)"))).to_be_visible()
+    expect(page.get_by_role("link", name="WhatsApp")).to_be_visible()
+    expect(page.get_by_role("link", name="Email")).to_be_visible()
+    expect(page.get_by_role("button", name="Create client link")).to_be_visible()
+
+    # For my team: the preview changes in place, and the client-only controls go away
+    page.get_by_role("radio", name=re.compile("For my team")).click()
+    expect(preview).to_contain_text("INTERNAL SCOPING QUESTIONS")
+    expect(preview).to_be_in_viewport()
+    expect(page.get_by_role("button", name=re.compile(r"Copy team notes \(\d+\)"))).to_be_visible()
+    expect(page.get_by_role("button", name="Create client link")).to_have_count(0)
+    expect(page.get_by_role("link", name="WhatsApp")).to_have_count(0)
+    expect(page.get_by_text("never shown to the client")).to_be_visible()
+
+    page.get_by_role("radio", name=re.compile("To the client")).click()
+    expect(page.get_by_role("button", name="Create client link")).to_be_visible()
+
+
+def test_client_link_needs_at_least_one_ticked_question(page):
+    open_app(page)
+    analyze(page)
+    tab(page, "questions")
+    ticked = page.locator("input[id^=q-include-]:checked")
+    while ticked.count():
+        left = ticked.count()
+        ticked.first.click()
+        expect(ticked).to_have_count(left - 1)  # the tick updates a moment after the click
+    expect(page.get_by_role("button", name="Create client link")).to_be_disabled()
+    expect(page.get_by_role("button", name=re.compile(r"Copy message \(0\)"))).to_be_disabled()
+    expect(page.get_by_text("Tick at least one question below")).to_have_count(2)  # in the preview and by the link
 
 
 def test_client_reply_adds_a_version_and_leaves_the_original_locked(page):

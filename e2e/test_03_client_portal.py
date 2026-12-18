@@ -8,7 +8,9 @@ from helpers import analyze, open_app, tab
 
 
 def share_link(page) -> str:
-    page.get_by_role("button", name="Share client link").click()
+    """The client link lives in the Questions tab (client view)."""
+    tab(page, "questions")
+    page.get_by_role("button", name="Create client link").click()
     link = page.get_by_label("Client link")
     expect(link).to_be_visible()
     return link.input_value()
@@ -37,6 +39,8 @@ def test_client_answers_and_developer_sees_the_confirmation(make_page):
     expect(client.get_by_role("button", name="Submit answers and confirm scope")).to_have_count(0)
 
     dev.get_by_role("button", name="Check for answers").click()
+    expect(dev.get_by_role("status")).to_contain_text("The client’s answers are in")
+    tab(dev, "audit")
     expect(dev.get_by_text("Client-confirmed").first).to_be_visible(timeout=15000)
     expect(dev.locator("#tab-replies")).to_contain_text("Replies (1)")
     tab(dev, "replies")
@@ -59,7 +63,7 @@ def test_turning_the_link_off_stops_it_working(make_page):
     analyze(dev)
     url = share_link(dev)
     dev.get_by_role("button", name="Turn off link").click()
-    expect(dev.get_by_role("button", name="Share client link")).to_be_visible()
+    expect(dev.get_by_role("button", name="Create client link")).to_be_visible()
 
     client = make_page()
     client.goto(url)
@@ -82,6 +86,7 @@ def test_a_new_link_can_be_made_after_an_answer(make_page):
     client.get_by_role("button", name="Submit answers and confirm scope").click()
     expect(client.get_by_text("Thank you.")).to_be_visible(timeout=30000)
     dev.get_by_role("button", name="Check for answers").click()
+    expect(dev.get_by_role("status")).to_contain_text("The client’s answers are in")
     dev.get_by_role("button", name="Create a new client link").click()
     expect(dev.get_by_label("Client link")).not_to_have_value(first)  # a fresh link replaces the used one
     expect(dev.get_by_label("Client link")).to_have_value(re.compile(r".*/share/.+"))

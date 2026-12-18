@@ -46,6 +46,6 @@ export const TOUR_STEPS = [
   {
     target: "questions-tab",
     title: "Turn gaps into questions",
-    body: "The Questions tab writes the messages to send, so nothing is guessed.",
+    body: "The Questions tab writes the message for you to send, or gives your client a link to answer online.",
   },
-] as const; 
+] as const;

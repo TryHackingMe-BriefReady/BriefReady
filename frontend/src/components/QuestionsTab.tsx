@@ -1,13 +1,32 @@
 import React, { useState } from "react";
-import { Check, Copy, Pencil, X } from "lucide-react";
+import { Check, Copy, Mail, MessageCircle, Pencil, Users, UserRound, X } from "lucide-react";
 import type { PriorityLevel, QuestionItem, QuestionStatus } from "../types";
 import { formatQuestionsForCopy } from "../utils/formatters";
 import { PriorityBadge } from "./StatusBadges";
+import { SharePanel } from "./SharePanel";
 
 interface QuestionsTabProps {
   questions: QuestionItem[];
   onUpdateQuestions: (next: QuestionItem[]) => Promise<void>;
+  analysisId?: string;
+  onRefresh?: () => Promise<void>;
+  onNotify?: (message: string) => void;
 }
+
+const AUDIENCES = [
+  {
+    id: "client" as const,
+    title: "To the client",
+    hint: "A friendly message to paste into chat or email. Nothing internal.",
+    Icon: UserRound,
+  },
+  {
+    id: "team" as const,
+    title: "For my team",
+    hint: "A working list with priority, quotes and tags.",
+    Icon: Users,
+  },
+];
 
 const PRIORITY_GROUPS: Array<{ key: PriorityLevel; title: string; subtitle: string }> = [
   {
@@ -30,13 +49,16 @@ const PRIORITY_GROUPS: Array<{ key: PriorityLevel; title: string; subtitle: stri
 export const QuestionsTab: React.FC<QuestionsTabProps> = ({
   questions,
   onUpdateQuestions,
+  analysisId,
+  onRefresh = async () => {},
+  onNotify = () => {},
 }) => {
-  const [copyMode, setCopyMode] = useState<"client" | "internal">("client");
+  const [audience, setAudience] = useState<"client" | "team">("client");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [copied, setCopied] = useState(false);
 
-  const previewText = formatQuestionsForCopy(questions, copyMode);
+  const previewText = formatQuestionsForCopy(questions, audience === "client" ? "client" : "internal");
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(previewText);
@@ -69,63 +91,127 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
   const selectedCount = questions.filter((q) => q.included).length;
   const holdBackCount = questions.length - selectedCount;
 
+  const isClient = audience === "client";
+  const sendLabel = isClient ? "Copy message" : "Copy team notes";
+  const subject = "A few quick questions about your project";
+
   return (
     <div className="space-y-4">
-      {questions.length > 5 && (
-        <p
-          role="note"
-          className="rounded-lg border border-[#b3d5d4] bg-[#ddf3f1]/60 px-3 py-2 text-xs text-[#0a5f5e] dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200"
-        >
-          Ask-5-first: the {selectedCount} highest-impact questions are pre-selected so the
-          client can answer quickly. {holdBackCount} more are ready to tick when you need them.
-        </p>
-      )}
-      {/* Mode + Copy Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-slate-600">Format:</span>
-          <div className="inline-flex h-8 items-center rounded-lg border border-[#e2dfd7] bg-[#e9e7df] p-0.5 dark:border-slate-700 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setCopyMode("client")}
-              className={`h-7 rounded-md px-2.5 text-xs font-medium transition ${
-                copyMode === "client"
-                  ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
-                  : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
-              }`}
-            >
-              Client message
-            </button>
-            <button
-              type="button"
-              onClick={() => setCopyMode("internal")}
-              className={`h-7 rounded-md px-2.5 text-xs font-medium transition ${
-                copyMode === "internal"
-                  ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
-                  : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
-              }`}
-            >
-              Internal notes
-            </button>
-          </div>
+      {/* One place to decide who this is for, see exactly what will be copied, and send it */}
+      <section
+        aria-label="Send these questions"
+        className="rounded-xl border border-slate-200 bg-white p-4"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">Send these questions</h3>
+          <p className="text-xs text-slate-600">
+            {selectedCount} of {questions.length} ticked
+            {holdBackCount > 0 ? ` · ${holdBackCount} held back` : ""}
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-medium text-white hover:bg-[#0a5f5e]"
-        >
-          {copied ? (
+        <div role="radiogroup" aria-label="Who is this for?" className="mt-3 grid grid-cols-2 gap-2">
+          {AUDIENCES.map((a) => {
+            const on = audience === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setAudience(a.id)}
+                className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                  on
+                    ? "border-[#0e7c7b] bg-[#ddf3f1]/70 ring-1 ring-[#0e7c7b] dark:bg-teal-950/40"
+                    : "border-slate-200 bg-white hover:bg-slate-50"
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <a.Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {a.title}
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-600">{a.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* The preview sits right under the choice, so a change is seen the moment it is made */}
+        <div className="mt-3 overflow-hidden rounded-xl bg-[#14213d] dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              Preview · what you will copy
+            </p>
+          </div>
+          <pre
+            key={audience}
+            tabIndex={0}
+            aria-label="Preview of the text you will copy"
+            className="swap-in max-h-56 overflow-auto whitespace-pre-wrap px-3 py-2.5 font-sans text-xs leading-relaxed text-slate-100"
+          >
+            {selectedCount === 0 ? "Tick at least one question below to build the message." : previewText}
+          </pre>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={selectedCount === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3.5 text-xs font-semibold text-white hover:bg-[#0a5f5e] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" /> Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" /> {sendLabel} ({selectedCount})
+              </>
+            )}
+          </button>
+          {isClient && selectedCount > 0 && (
             <>
-              <Check className="h-3.5 w-3.5" /> Copied ({selectedCount})
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" /> Copy Selected ({selectedCount})
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(previewText)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /> WhatsApp
+              </a>
+              <a
+                href={`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(previewText)}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Email
+              </a>
             </>
           )}
-        </button>
-      </div>
+          {!isClient && (
+            <p className="text-xs text-slate-600">Team notes stay with you. They are never shown to the client.</p>
+          )}
+        </div>
+
+        {/* Client-only: a link makes no sense for team notes, so it does not appear there */}
+        {isClient && analysisId && (
+          <div className="swap-in mt-4 border-t border-slate-100 pt-3">
+            <SharePanel
+              analysisId={analysisId}
+              selectedCount={selectedCount}
+              onRefresh={onRefresh}
+              onNotify={onNotify}
+            />
+          </div>
+        )}
+      </section>
+
+      {holdBackCount > 0 && (
+        <p role="note" className="px-1 text-xs text-slate-600">
+          Crossed-out questions are held back so the client is not overwhelmed. Tick any to add it
+          to the message and the link.
+        </p>
+      )}
 
       {/* Grouped Question Controls */}
       <div className="space-y-4">
@@ -247,18 +333,6 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
           );
         })}
       </div>
-
-      {/* Live Preview */}
-      <section className="rounded-xl border border-slate-200 bg-[#14213d] p-4 text-slate-100 dark:bg-slate-900">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Live Copy Preview ({copyMode === "client" ? "Client Message" : "Internal Notes"})
-          </h3>
-        </div>
-        <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-100">
-          {previewText}
-        </pre>
-      </section>
     </div>
   );
 };

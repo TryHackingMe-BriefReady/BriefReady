@@ -49,7 +49,6 @@ import { PipelineStepper } from "./components/PipelineStepper";
 import { QuestionsTab } from "./components/QuestionsTab";
 import { RepliesTab } from "./components/RepliesTab";
 import { RecentBriefsDrawer } from "./components/RecentBriefsDrawer";
-import { SharePanel } from "./components/SharePanel";
 import { SAMPLE_REQUESTS } from "./samples";
 import type {
   AnalysisResponse,
@@ -1193,12 +1192,6 @@ export function App({ authError }: { authError?: string | null }) {
                   {readiness && <ReadinessCard view={readiness} onGo={goTab} />}
                 </div>
 
-                <SharePanel
-                  analysisId={analysis.id}
-                  onRefresh={async () => setAnalysis(await getAnalysis(analysis.id))}
-                  onNotify={showToast}
-                />
-
                 {/* Right-Pane Tabs */}
                 <div
                   role="tablist"
@@ -1318,6 +1311,9 @@ export function App({ authError }: { authError?: string | null }) {
                     <QuestionsTab
                       questions={analysis.questions}
                       onUpdateQuestions={handleUpdateQuestions}
+                      analysisId={analysis.id}
+                      onRefresh={async () => setAnalysis(await getAnalysis(analysis.id))}
+                      onNotify={showToast}
                     />
                   </div>
                 )}
