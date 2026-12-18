@@ -22,6 +22,14 @@ router = APIRouter(prefix="/api", tags=["share"], dependencies=[Depends(require_
 
 NOT_FOUND = "This link is not valid or has been turned off."
 
+# While the answers are being saved the link is "claimed" with this marker, so a double click
+# cannot apply twice, yet the developer is only told "answers are in" once they really are.
+_PROCESSING = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _is_submitted(share: ShareORM) -> bool:
+    return share.submitted_at is not None and share.submitted_at.year > 1970
+
 
 class ShareORM(Base):
     __tablename__ = "analysis_shares"
@@ -83,7 +91,10 @@ def _latest(db: Session, analysis_id: str) -> ShareORM | None:
 
 
 def _status(share: ShareORM) -> ShareStatus:
-    return ShareStatus(token=share.token, submitted_at=share.submitted_at)
+    return ShareStatus(
+        token=share.token,
+        submitted_at=share.submitted_at if _is_submitted(share) else None,
+    )
 
 
 @router.get("/analyses/{analysis_id}/share", response_model=ShareStatus | None)
@@ -154,7 +165,7 @@ def _client_view(share: ShareORM, row: AnalysisORM) -> ClientView:
             ),
             key=lambda q: rank[q.priority],
         ),
-        submitted=share.submitted_at is not None,
+        submitted=_is_submitted(share),
     )
 
 
@@ -199,7 +210,7 @@ def submit_share(
     claimed = db.execute(
         update(ShareORM)
         .where(ShareORM.token == token, ShareORM.submitted_at.is_(None))
-        .values(submitted_at=datetime.now(timezone.utc))
+        .values(submitted_at=_PROCESSING)
     ).rowcount
     db.commit()
     if not claimed:
@@ -208,6 +219,11 @@ def submit_share(
         if text:
             apply_reply(db, row, text, 2 + replies, direct_answers=answers)
         _mark_client_confirmed(row)
+        db.execute(
+            update(ShareORM)
+            .where(ShareORM.token == token)
+            .values(submitted_at=datetime.now(timezone.utc))
+        )
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -217,7 +233,7 @@ def submit_share(
         db.commit()
         raise HTTPException(
             status_code=503,
-            detail="Your answers could not be processed just now. Please try again shortly.",
+            detail="We couldn't save your answers just now. Nothing was lost on your side. Please press Send again in a moment.",
         ) from exc
     db.refresh(share)
     return _client_view(share, row)

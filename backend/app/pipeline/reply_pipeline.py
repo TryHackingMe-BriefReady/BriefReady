@@ -11,7 +11,8 @@ Flow (two parallel model calls, everything else is code):
 from __future__ import annotations
 
 import re
-from concurrent.futures import ThreadPoolExecutor
+import logging
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -86,6 +87,13 @@ class _EarlierValue:
     version: int
 
 
+logger = logging.getLogger(__name__)
+
+# A client answering through the link should never wait long or lose their answers because
+# the AI is busy: the typed answers are saved either way, the AI only adds extras.
+PORTAL_AI_BUDGET_SECONDS = 20.0
+
+
 def _latest_agreed_value(findings: list[Finding], dim: str) -> _EarlierValue | None:
     """Most recent confirmed statement, or client-reply answer, for ``dim``.
 
@@ -138,7 +146,8 @@ class ReplyPipeline:
         reply_text: str,
         q_payload: list[dict],
         earlier_payload: list[dict],
-    ) -> tuple[LLMExtractionOutput, LLMReplyMatchOutput]:
+        best_effort: bool = False,
+    ) -> tuple[LLMExtractionOutput, LLMReplyMatchOutput, bool]:
         ext_sys, ext_usr = build_extract_prompts(reply_text)
 
         def _extract() -> LLMExtractionOutput:
@@ -164,10 +173,32 @@ class ReplyPipeline:
                 timeout_seconds=self.settings.llm_timeout_seconds,
             )
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        if not best_effort:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_ext = pool.submit(_extract)
+                f_match = pool.submit(_match)
+                return f_ext.result(), f_match.result(), False
+
+        # Best effort: wait a limited time, and fall back to "nothing extra found" on failure.
+        pool = ThreadPoolExecutor(max_workers=2)
+        try:
             f_ext = pool.submit(_extract)
             f_match = pool.submit(_match)
-            return f_ext.result(), f_match.result()
+            wait([f_ext, f_match], timeout=PORTAL_AI_BUDGET_SECONDS)
+            degraded = False
+            outputs = []
+            for fut, empty in ((f_ext, LLMExtractionOutput), (f_match, LLMReplyMatchOutput)):
+                try:
+                    if not fut.done():
+                        raise TimeoutError("AI step did not finish in time")
+                    outputs.append(fut.result())
+                except Exception as exc:  # noqa: BLE001 - never lose the client's answers
+                    logger.warning("Portal reply continued without an AI step: %s", exc)
+                    degraded = True
+                    outputs.append(empty())
+            return outputs[0], outputs[1], degraded
+        finally:
+            pool.shutdown(wait=False)
 
     # ------------------------------------------------------------------ main entry
     def run(
@@ -220,7 +251,17 @@ class ReplyPipeline:
             for f in earlier_confirmed
         ]
 
-        ext_out, match_out = self._call_models(reply_text, q_payload, earlier_payload)
+        ext_out, match_out, degraded = self._call_models(
+            reply_text,
+            q_payload,
+            earlier_payload,
+            best_effort=direct_answers is not None,
+        )
+        if degraded:
+            notices.append(
+                "The AI was busy, so the client's answers were saved exactly as they typed them. "
+                "Extra requirements hidden in their free text may not have been picked up."
+            )
         norm_map = build_normalized_map(reply_text)
 
         updated_findings = list(findings)

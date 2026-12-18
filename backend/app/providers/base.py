@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from abc import ABC, abstractmethod
 from typing import TypeVar
@@ -10,6 +11,8 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
+
+logger = logging.getLogger(__name__)
 
 
 class LLMProviderError(RuntimeError):
@@ -91,6 +94,7 @@ class LLMProvider(ABC):
                         f"Return ONLY valid JSON matching the required schema."
                     )
 
+        logger.warning("LLM step %s returned invalid JSON after retry: %s", step_name, last_error)
         raise LLMValidationError(
-            f"LLM step '{step_name}' returned invalid JSON after retry: {last_error}"
+            "The AI's answer could not be read this time. Please try again."
         )

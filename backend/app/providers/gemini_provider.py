@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import re
 import threading
 import time
 from typing import Any, TypeVar
@@ -17,6 +19,31 @@ from app.providers.base import (
 )
 
 T = TypeVar("T", bound=BaseModel)
+
+logger = logging.getLogger(__name__)
+
+
+def friendly_gemini_error(msg: str) -> str:
+    """Turn a raw Gemini error into one plain sentence that is safe to show to anyone."""
+    low = msg.lower()
+    code_match = re.search(r"\b([45]\d\d)\b", msg)
+    code = int(code_match.group(1)) if code_match else 0
+    if code == 503 or any(k in low for k in ("unavailable", "high demand", "overloaded")):
+        return "The AI service is very busy right now. Please wait a few seconds and try again."
+    if code == 429 or "resource_exhausted" in low or "too many requests" in low:
+        return "The AI service is receiving too many requests. Please wait about 15 seconds and try again."
+    if code in (401, 403) or any(k in low for k in ("api key", "api_key", "permission_denied", "unauthenticated")):
+        return (
+            "The AI service could not be used because of a setup problem on the server. "
+            "Please let the site owner know."
+        )
+    if code == 400 or "invalid_argument" in low:
+        return "The AI service could not handle this request. Try shortening the text and run it again."
+    if code in (500, 502, 504) or any(k in low for k in ("internal", "deadline")):
+        return "The AI service had a temporary problem. Please try again in a moment."
+    if any(k in low for k in ("connection", "network", "dns", "ssl", "name or service")):
+        return "We could not connect to the AI service. Please try again in a moment."
+    return "The AI service returned an unexpected problem. Please try again. If it keeps happening, let the site owner know."
 
 FALLBACK_FLASH_MODEL = "gemini-3.5-flash-lite"
 # Sibling model used for 503 retries. Larger "flash" models have much smaller free-tier daily
@@ -61,7 +88,7 @@ class GeminiLLMProvider(LLMProvider):
     def __init__(self, api_key: str, model: str = FALLBACK_FLASH_MODEL) -> None:
         if not api_key:
             raise LLMProviderError(
-                "LLM_API_KEY is not configured on the server for provider 'gemini'."
+                "The AI service is not set up on the server yet. Please let the site owner know."
             )
         self.api_key = api_key
         self.model = model
@@ -127,7 +154,7 @@ class GeminiLLMProvider(LLMProvider):
             from google import genai  # noqa: F401
         except ImportError as exc:
             raise LLMProviderError(
-                "google-genai package is not installed on the server."
+                "The AI service is not set up on the server yet. Please let the site owner know."
             ) from exc
 
         active_model = self.model
@@ -143,14 +170,15 @@ class GeminiLLMProvider(LLMProvider):
                 )
                 if not text:
                     raise LLMProviderError(
-                        f"Gemini returned an empty response during '{step_name}'."
+                        "The AI service returned an empty answer. Please try again."
                     )
                 return text
             except LLMProviderError:
                 raise
             except TimeoutError as exc:
+                logger.warning("Gemini timed out during %s after %ss", step_name, timeout_seconds)
                 raise LLMTimeoutError(
-                    f"Gemini request timed out during '{step_name}' after {timeout_seconds}s."
+                    "The AI service took too long to answer. Please try again."
                 ) from exc
             except Exception as exc:
                 root_exc = unwrap_provider_exception(exc)
@@ -158,8 +186,9 @@ class GeminiLLMProvider(LLMProvider):
                 low_msg = msg.lower()
 
                 if "timeout" in low_msg or "timed out" in low_msg:
+                    logger.warning("Gemini timed out during %s: %s", step_name, msg)
                     raise LLMTimeoutError(
-                        f"Gemini request timed out during '{step_name}': {msg}"
+                        "The AI service took too long to answer. Please try again."
                     ) from root_exc
 
                 # Per-DAY free-tier quota: waiting seconds cannot help, so fail fast with a
@@ -205,14 +234,9 @@ class GeminiLLMProvider(LLMProvider):
                     time.sleep(2.0 * (attempt + 1))
                     continue
 
-                if "429" in msg or "resource_exhausted" in low_msg:
-                    raise LLMProviderError(
-                        f"Gemini Free Tier rate limit reached during '{step_name}'. "
-                        "Please wait ~15 seconds and click Retry, or switch LLM_PROVIDER=mock for offline testing."
-                    ) from root_exc
+                logger.warning("Gemini error during %s (%s): %s", step_name, active_model, msg)
+                raise LLMProviderError(friendly_gemini_error(msg)) from root_exc
 
-                raise LLMProviderError(
-                    f"Gemini API error during '{step_name}' ({active_model}): {msg}"
-                ) from root_exc
-
-        raise LLMProviderError(f"Gemini API call failed during '{step_name}'.")
+        raise LLMProviderError(
+            "The AI service is very busy right now. Please wait a few seconds and try again."
+        )

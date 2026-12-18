@@ -270,8 +270,16 @@ def _execute_pipeline_job(analysis_id: str) -> None:
         _fail_job(db, analysis_id, "timeout", str(exc))
     except LLMQuotaError as exc:
         _fail_job(db, analysis_id, "quota", str(exc))
-    except (LLMProviderError, ValueError) as exc:
+    except LLMProviderError as exc:
         _fail_job(db, analysis_id, "error", str(exc))
+    except ValueError:
+        logger.exception("Pipeline produced unreadable output for job %s", analysis_id)
+        _fail_job(
+            db,
+            analysis_id,
+            "error",
+            "The AI's answer could not be read this time. Please try again.",
+        )
     except Exception:
         logger.exception("Unexpected error in pipeline job %s", analysis_id)
         _fail_job(
