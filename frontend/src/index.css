@@ -7,83 +7,247 @@
   outline-offset: 2px;
 }
 
-html.dark :focus-visible {
-  outline-color: #38bdf8;
+/* ==========================================================================
+   Dark theme: neutral graphite palette
+   Calm, low-saturation surfaces; one muted teal accent; clear text hierarchy.
+   Light theme is untouched. Every colour lives in the variables below.
+   ========================================================================== */
+html.dark {
+  color-scheme: dark;
+  --d-page:    #0f1115;  /* app background            */
+  --d-sunken:  #12151a;  /* inset panels in cards     */
+  --d-surface: #161a20;  /* cards, dialogs, menus     */
+  --d-raised:  #1d222a;  /* chips, hover, segmented   */
+  --d-inset:   #0c0e12;  /* inputs, text areas        */
+  --d-line:    #2a303a;  /* hairlines                 */
+  --d-line-2:  #3a414d;  /* stronger borders          */
+  --d-text:    #e6e8ec;  /* primary text              */
+  --d-text-2:  #b3bac5;  /* secondary text            */
+  --d-text-3:  #9aa3b0;  /* muted text                */
+  --d-accent:  #6cc4bd;  /* links, highlights         */
 }
 
-/* Dark theme surface & typography overrides (keeps light theme untouched) */
-html.dark body {
-  background-color: #020617;
-  color: #f1f5f9;
-}
+html.dark :focus-visible { outline-color: var(--d-accent); }
+html.dark body { background-color: var(--d-page); color: var(--d-text); }
 
-html.dark .bg-slate-50 {
-  background-color: #0b1120;
-}
-
-html.dark .bg-white {
-  background-color: #0f172a;
-}
-
-html.dark .bg-slate-100 {
-  background-color: #1e293b;
-}
-
-html.dark .border-slate-200 {
-  border-color: #1e293b;
-}
-
-html.dark .border-slate-300 {
-  border-color: #334155;
-}
-
-html.dark .border-slate-100,
-html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
-  border-color: #1e293b;
-}
-
-html.dark .text-slate-900 {
-  color: #f1f5f9;
-}
-
-html.dark .text-slate-800 {
-  color: #e2e8f0;
-}
-
-html.dark .text-slate-700 {
-  color: #cbd5e1;
-}
-
-html.dark .text-slate-600 {
-  color: #94a3b8;
-}
-
-html.dark .text-slate-500 {
-  color: #94a3b8;
-}
-
+/* ---- surfaces (Tailwind light classes remapped) ---- */
+html.dark .bg-slate-50  { background-color: var(--d-sunken); }
+html.dark .bg-white     { background-color: var(--d-surface); }
+html.dark .bg-slate-100 { background-color: var(--d-raised); }
 html.dark .hover\:bg-slate-100:hover,
-html.dark .hover\:bg-slate-50:hover {
-  background-color: #1e293b;
-}
+html.dark .hover\:bg-slate-50:hover { background-color: var(--d-raised); }
 
-html.dark .bg-slate-900.text-white {
-  background-color: #1e293b;
-  color: #f8fafc;
-  border: 1px solid #334155;
-}
+/* ---- borders ---- */
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--d-line); }
+html.dark .border-slate-300 { border-color: var(--d-line-2); }
 
-html.dark .bg-slate-900.text-white:hover {
-  background-color: #334155;
-}
+/* ---- text ---- */
+html.dark .text-slate-900,
+html.dark .text-slate-800 { color: var(--d-text); }
+html.dark .text-slate-700 { color: var(--d-text-2); }
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-slate-400 { color: var(--d-text-3); }
+html.dark ::placeholder   { color: var(--d-text-3); }
 
+/* ---- form fields ---- */
 html.dark input,
 html.dark textarea,
 html.dark select {
-  background-color: #020617;
-  color: #f1f5f9;
-  border-color: #334155;
+  background-color: var(--d-inset);
+  color: var(--d-text);
+  border-color: var(--d-line-2);
 }
+html.dark input:focus,
+html.dark textarea:focus,
+html.dark select:focus { border-color: var(--d-accent); }
+
+/* ---- dark neutral buttons ---- */
+html.dark .bg-slate-900.text-white {
+  background-color: var(--d-raised);
+  color: var(--d-text);
+  border: 1px solid var(--d-line-2);
+}
+html.dark .bg-slate-900.text-white:hover { background-color: var(--d-line-2); }
+
+/* ---- dialogs and drawers get an edge so they separate from the page ---- */
+html.dark [role="dialog"] > div {
+  border: 1px solid var(--d-line-2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+/* ---- hard-coded brand colours that have no dark variant ---- */
+html.dark [class*="text-[#14213d]"] { color: var(--d-text); }
+html.dark [class*="bg-[#14213d]"]   { background-color: #2c3441; }
+html.dark [class*="text-[#0e7c7b]"],
+html.dark [class*="text-[#0a5f5e]"] { color: var(--d-accent); }
+html.dark [class*="bg-[#ddf3f1]"]   { background-color: #132423; }
+html.dark [class*="border-[#b3d5d4]"] { border-color: #24474a; }
+
+/* success */
+html.dark [class*="bg-[#d8f0e4]"],
+html.dark [class*="bg-[#f3fbf7]"]   { background-color: #14231d; }
+html.dark [class*="text-[#0f5132]"] { color: #a7d9c0; }
+html.dark [class*="border-[#b7e1cc]"] { border-color: #25483a; }
+/* danger */
+html.dark [class*="bg-[#fdecea]"],
+html.dark [class*="bg-[#fdf3f2]"],
+html.dark [class*="bg-[#fde8e8]"],
+html.dark [class*="bg-[#fad7d3]"]   { background-color: #2b1a1c; }
+html.dark [class*="text-[#b42318]"] { color: #f0b4b4; }
+html.dark [class*="border-[#f5c6c2]"] { border-color: #5a2b2f; }
+/* warning */
+html.dark [class*="bg-[#fef3d2]"],
+html.dark [class*="bg-[#fff4d6]"],
+html.dark [class*="bg-[#fde9b0]"]   { background-color: #2a2214; }
+html.dark [class*="text-[#7c5206]"],
+html.dark [class*="text-[#6e4e04]"],
+html.dark [class*="text-[#8c6406]"],
+html.dark [class*="text-[#4d3602]"] { color: #e6cf9a; }
+html.dark [class*="border-[#f5dfa1]"],
+html.dark [class*="border-[#efe4c4]"],
+html.dark [class*="border-[#d97706]"] { border-color: #55431f; }
+/* violet */
+html.dark [class*="bg-[#ede9fe]"]   { background-color: #1e1b2e; }
+html.dark [class*="text-[#5b21b6]"] { color: #c4b5fd; }
+html.dark [class*="border-[#ddd6fe]"] { border-color: #3b3566; }
+/* neutral badges, segmented controls, legend strip */
+html.dark [class*="bg-[#f4f3ee]"],
+html.dark [class*="bg-[#e9e7df]"],
+html.dark [class*="bg-[#f9f8f5]"]   { background-color: var(--d-raised); }
+html.dark [class*="text-[#5c6370]"] { color: var(--d-text-3); }
+html.dark [class*="border-[#e2dfd7]"] { border-color: var(--d-line); }
+html.dark main[class*="bg-[#f4f3ee]"] { background-color: var(--d-page); }
+
+/* ---- safety net: light utilities that have no dark: twin
+        (includes opacity variants such as bg-slate-50/80). Placed before
+        the dark: rules so an explicit dark: class always wins. ---- */
+html.dark [class~="bg-amber-100"] { background-color: #2a2214; }
+html.dark [class~="bg-amber-50"] { background-color: #211b10; }
+html.dark [class~="bg-amber-50/60"] { background-color: #211b10; }
+html.dark [class~="bg-blue-50"] { background-color: #121c27; }
+html.dark [class~="bg-emerald-100"] { background-color: #14231d; }
+html.dark [class~="bg-emerald-50"] { background-color: #101c17; }
+html.dark [class~="bg-indigo-100"] { background-color: #1c2033; }
+html.dark [class~="bg-indigo-50"] { background-color: #171a29; }
+html.dark [class~="bg-orange-100"] { background-color: #2a1f14; }
+html.dark [class~="bg-rose-100"] { background-color: #2b1a1c; }
+html.dark [class~="bg-rose-50"] { background-color: #221517; }
+html.dark [class~="bg-rose-50/70"] { background-color: #221517; }
+html.dark [class~="bg-sky-50"] { background-color: #121c27; }
+html.dark [class~="bg-sky-50/60"] { background-color: #121c27; }
+html.dark [class~="bg-sky-50/70"] { background-color: #121c27; }
+html.dark [class~="bg-slate-100"] { background-color: var(--d-raised); }
+html.dark [class~="bg-slate-50"] { background-color: var(--d-sunken); }
+html.dark [class~="bg-slate-50/70"] { background-color: var(--d-sunken); }
+html.dark [class~="bg-slate-50/80"] { background-color: var(--d-sunken); }
+html.dark [class~="bg-white"] { background-color: var(--d-surface); }
+html.dark [class~="bg-white/80"] { background-color: var(--d-surface); }
+html.dark [class~="border-amber-200"] { border-color: #55431f; }
+html.dark [class~="border-amber-300"] { border-color: #55431f; }
+html.dark [class~="border-amber-400"] { border-color: #55431f; }
+html.dark [class~="border-blue-200"] { border-color: #2a4560; }
+html.dark [class~="border-emerald-200"] { border-color: #25483a; }
+html.dark [class~="border-emerald-300"] { border-color: #25483a; }
+html.dark [class~="border-indigo-200"] { border-color: #363c66; }
+html.dark [class~="border-rose-200"] { border-color: #5a2b2f; }
+html.dark [class~="border-rose-300"] { border-color: #5a2b2f; }
+html.dark [class~="border-sky-200"] { border-color: #2a4560; }
+html.dark [class~="border-sky-300"] { border-color: #2a4560; }
+html.dark [class~="hover:bg-blue-50"]:hover { background-color: #121c27; }
+html.dark [class~="hover:bg-rose-100"]:hover { background-color: #2b1a1c; }
+html.dark [class~="hover:bg-rose-50"]:hover { background-color: #221517; }
+html.dark [class~="hover:bg-slate-100"]:hover { background-color: var(--d-raised); }
+html.dark [class~="hover:bg-slate-50"]:hover { background-color: var(--d-sunken); }
+html.dark [class~="hover:bg-white"]:hover { background-color: var(--d-surface); }
+html.dark [class~="hover:bg-white/60"]:hover { background-color: var(--d-surface); }
+html.dark [class~="hover:border-blue-300"]:hover { border-color: #2a4560; }
+html.dark [class~="hover:text-blue-700"]:hover { color: #a9c8e6; }
+html.dark [class~="hover:text-rose-700"]:hover { color: #f0b4b4; }
+html.dark [class~="text-amber-600"] { color: #e6cf9a; }
+html.dark [class~="text-amber-700"] { color: #e6cf9a; }
+html.dark [class~="text-amber-800"] { color: #e6cf9a; }
+html.dark [class~="text-amber-900"] { color: #e6cf9a; }
+html.dark [class~="text-amber-950"] { color: #e6cf9a; }
+html.dark [class~="text-blue-600"] { color: #a9c8e6; }
+html.dark [class~="text-blue-700"] { color: #a9c8e6; }
+html.dark [class~="text-blue-950"] { color: #a9c8e6; }
+html.dark [class~="text-emerald-600"] { color: #a7d9c0; }
+html.dark [class~="text-emerald-800"] { color: #a7d9c0; }
+html.dark [class~="text-emerald-900"] { color: #a7d9c0; }
+html.dark [class~="text-indigo-700"] { color: #c3c8f5; }
+html.dark [class~="text-indigo-800"] { color: #c3c8f5; }
+html.dark [class~="text-indigo-900"] { color: #c3c8f5; }
+html.dark [class~="text-indigo-950"] { color: #c3c8f5; }
+html.dark [class~="text-orange-950"] { color: #f0c9a0; }
+html.dark [class~="text-rose-600"] { color: #f0b4b4; }
+html.dark [class~="text-rose-700"] { color: #f0b4b4; }
+html.dark [class~="text-rose-800"] { color: #f0b4b4; }
+html.dark [class~="text-rose-900"] { color: #f0b4b4; }
+html.dark [class~="text-sky-800"] { color: #a9c8e6; }
+html.dark [class~="text-sky-900"] { color: #a9c8e6; }
+html.dark [class~="text-sky-950"] { color: #a9c8e6; }
+
+/* ---- status panels written with dark: utilities ---- */
+html.dark [class*="dark:bg-emerald-"] { background-color: #14231d; }
+html.dark [class*="dark:bg-emerald-950/20"],
+html.dark [class*="dark:bg-emerald-950/30"] { background-color: #101c17; }
+html.dark [class*="dark:border-emerald-"] { border-color: #25483a; }
+html.dark [class*="dark:text-emerald-"] { color: #a7d9c0; }
+html.dark [class*="dark:bg-amber-"] { background-color: #2a2214; }
+html.dark [class*="dark:bg-amber-950/20"],
+html.dark [class*="dark:bg-amber-950/30"] { background-color: #211b10; }
+html.dark [class*="dark:border-amber-"] { border-color: #55431f; }
+html.dark [class*="dark:text-amber-"] { color: #e6cf9a; }
+html.dark [class*="dark:bg-rose-"] { background-color: #2b1a1c; }
+html.dark [class*="dark:bg-rose-950/20"],
+html.dark [class*="dark:bg-rose-950/30"] { background-color: #221517; }
+html.dark [class*="dark:border-rose-"] { border-color: #5a2b2f; }
+html.dark [class*="dark:text-rose-"] { color: #f0b4b4; }
+html.dark [class*="dark:bg-sky-"] { background-color: #162331; }
+html.dark [class*="dark:bg-sky-950/20"],
+html.dark [class*="dark:bg-sky-950/30"] { background-color: #121c27; }
+html.dark [class*="dark:border-sky-"] { border-color: #2a4560; }
+html.dark [class*="dark:text-sky-"] { color: #a9c8e6; }
+html.dark [class*="dark:bg-blue-"] { background-color: #162331; }
+html.dark [class*="dark:bg-blue-950/20"],
+html.dark [class*="dark:bg-blue-950/30"] { background-color: #121c27; }
+html.dark [class*="dark:border-blue-"] { border-color: #2a4560; }
+html.dark [class*="dark:text-blue-"] { color: #a9c8e6; }
+html.dark [class*="dark:bg-teal-"] { background-color: #132423; }
+html.dark [class*="dark:bg-teal-950/20"],
+html.dark [class*="dark:bg-teal-950/30"] { background-color: #0f1d1c; }
+html.dark [class*="dark:border-teal-"] { border-color: #24474a; }
+html.dark [class*="dark:text-teal-"] { color: #8fd0ca; }
+
+/* ---- explicit dark: neutrals (placed last so they win) ---- */
+html.dark [class*="dark:bg-slate-950"],
+html.dark [class*="dark:bg-slate-900/60"] { background-color: var(--d-inset); }
+html.dark [class*="dark:bg-slate-900"]:not([class*="dark:bg-slate-900/"]) { background-color: var(--d-surface); }
+html.dark [class*="dark:bg-slate-800"] { background-color: var(--d-raised); }
+html.dark [class*="dark:bg-slate-700"] { background-color: var(--d-line-2); }
+html.dark [class*="dark:border-slate-800"] { border-color: var(--d-line); }
+html.dark [class*="dark:border-slate-700"] { border-color: var(--d-line-2); }
+html.dark [class*="dark:border-slate-600"] { border-color: #454c59; }
+html.dark [class*="dark:text-slate-100"],
+html.dark [class*="dark:text-slate-200"] { color: var(--d-text); }
+html.dark [class*="dark:text-slate-300"] { color: var(--d-text-2); }
+html.dark [class*="dark:text-slate-400"],
+html.dark [class*="dark:text-slate-500"] { color: var(--d-text-3); }
+html.dark [class*="dark:text-teal-"] { color: var(--d-accent); }
+
+/* light "selected" chips keep dark text */
+html.dark [class*="dark:bg-slate-200"],
+html.dark [class*="dark:bg-slate-100"] { background-color: #d9dde3; }
+html.dark [class*="dark:text-slate-900"] { color: #0f1115; }
+/* active step / selected card accent */
+html.dark [class*="dark:bg-sky-400"] { background-color: var(--d-accent); }
+html.dark [class*="dark:border-sky-400"] { border-color: var(--d-accent); }
+/* page roots */
+html.dark [class*="dark:bg-[#020617]"] { background-color: var(--d-page); }
+
 
 @keyframes quotePulse {
   0%, 100% {
@@ -161,13 +325,6 @@ html.dark select {
   color: #6b7280;
   opacity: 1;
 }
-html.dark ::placeholder {
-  color: #94a3b8;
-}
-html.dark .text-slate-400 {
-  color: #94a3b8;
-}
-
 /* Respect "reduce motion" everywhere, not only on the welcome page */
 @media (prefers-reduced-motion: reduce) {
   *,
