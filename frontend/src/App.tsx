@@ -689,135 +689,7 @@ export function App({ authError }: { authError?: string | null }) {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[#f4f3ee] text-[#14213d] dark:bg-[#020617] dark:text-slate-100">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#14213d] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
-      >
-        Skip to main content
-      </a>
-      {/* Persistent Trust & Privacy Top Bar */}
-      <div className="border-b border-[#efe4c4] bg-[#fff4d6] px-4 py-2 text-xs text-[#6e4e04] dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-medium">
-            <ShieldAlert className="h-4 w-4 text-[#8c6406] dark:text-amber-300" aria-hidden="true" />
-            <span>
-              AI-assisted draft – needs client approval. Never treats unquoted
-              assumptions as facts.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowPrivacyModal(true)}
-            className="inline-flex items-center gap-1 font-medium text-[#6e4e04] underline hover:text-[#4d3602] dark:text-amber-200 dark:hover:text-amber-100"
-          >
-            <Lock className="h-3 w-3" /> Privacy Notice
-          </button>
-        </div>
-      </div>
-
-      {(serverState === "waking" || serverState === "down") && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200"
-        >
-          <div className="mx-auto max-w-7xl">
-            {serverState === "waking"
-              ? "Waking up the free-tier server - this can take up to a minute the first time. You can keep typing."
-              : "Cannot reach the server right now. Please refresh in a minute; your saved analysis will reopen automatically."}
-          </div>
-        </div>
-      )}
-
-      {/* App Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div
-          className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
-            analysis && workspaceView === "diagram" ? "max-w-[1600px]" : "max-w-7xl"
-          }`}
-        >
-          {/* Left Top Section: Brand + New Request / Delete Data */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14213d] text-white dark:bg-slate-800">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold tracking-tight text-[#14213d] dark:text-slate-100">
-                  BriefReady
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Evidence-backed project brief review & client question builder
-                </p>
-              </div>
-            </div>
-
-            {analysis && (
-              <div className="flex items-center sm:border-l sm:border-slate-200 sm:pl-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAnalysis(null);
-                    setActiveFindingId(null);
-                    setWorkspaceView("review");
-                  }}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" /> New Request
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Right Top Section: Workspace Switcher + Doc/PDF + Utilities */}
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            {analysis && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Workspace view mode"
-                  className="inline-flex h-8 items-center rounded-lg border border-[#e2dfd7] bg-[#e9e7df] p-0.5 dark:border-slate-700 dark:bg-slate-800"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceView("review")}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${
-                      workspaceView === "review"
-                        ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
-                        : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
-                    }`}
-                  >
-                    <ClipboardList className="h-3.5 w-3.5" />
-                    Review
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceView("diagram")}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${
-                      workspaceView === "diagram"
-                        ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
-                        : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
-                    }`}
-                  >
-                    <GitBranch className="h-3.5 w-3.5" />
-                    Project flow ({analysis.dev_flow?.nodes?.length || 0})
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowDevPlanModal(true)}
-                  title="Download the project document (Word or PDF)"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-semibold text-white hover:bg-[#0a5f5e]"
-                >
-                  <FileDown className="h-3.5 w-3.5" /> Export
-                </button>
-              </div>
-            )}
-
-            {/* Account, history, help and theme sit at the far right */}
+  const headerUtilities = (
             <div className="ml-auto flex items-center gap-1.5">
               <AuthMenu initialError={authError} />
               <button
@@ -861,7 +733,132 @@ export function App({ authError }: { authError?: string | null }) {
                 )}
               </button>
             </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#f4f3ee] text-[#14213d] dark:bg-[#020617] dark:text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#14213d] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
+      {/* Persistent Trust & Privacy Top Bar */}
+      <div className="border-b border-[#efe4c4] bg-[#fff4d6] px-4 py-2 text-xs text-[#6e4e04] dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-medium">
+            <ShieldAlert className="h-4 w-4 text-[#8c6406] dark:text-amber-300" aria-hidden="true" />
+            <span>
+              AI-assisted draft – needs client approval. Never treats unquoted
+              assumptions as facts.
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowPrivacyModal(true)}
+            className="inline-flex items-center gap-1 font-medium text-[#6e4e04] underline hover:text-[#4d3602] dark:text-amber-200 dark:hover:text-amber-100"
+          >
+            <Lock className="h-3 w-3" /> Privacy Notice
+          </button>
+        </div>
+      </div>
+
+      {(serverState === "waking" || serverState === "down") && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-200"
+        >
+          <div className="mx-auto max-w-7xl">
+            {serverState === "waking"
+              ? "Waking up the free-tier server - this can take up to a minute the first time. You can keep typing."
+              : "Cannot reach the server right now. Please refresh in a minute; your saved analysis will reopen automatically."}
+          </div>
+        </div>
+      )}
+
+      {/* App Header: brand on the first line; on the second line the request tools sit left and the account/utility buttons sit right */}
+      <header className="border-b border-slate-200 bg-white">
+        <div
+          className={`mx-auto px-4 py-3 ${
+            analysis && workspaceView === "diagram" ? "max-w-[1600px]" : "max-w-7xl"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#14213d] text-white dark:bg-slate-800">
+                <FileText className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-lg font-bold tracking-tight text-[#14213d] dark:text-slate-100">
+                  BriefReady
+                </h1>
+                <p className="text-xs text-slate-500">
+                  Evidence-backed project brief review & client question builder
+                </p>
+              </div>
+            </div>
+            {!analysis && headerUtilities}
+          </div>
+
+          {analysis && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnalysis(null);
+                    setActiveFindingId(null);
+                    setWorkspaceView("review");
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> New Request
+                </button>
+                <div
+                  role="group"
+                  aria-label="Workspace view mode"
+                  className="inline-flex h-8 items-center rounded-lg border border-[#e2dfd7] bg-[#e9e7df] p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceView("review")}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${
+                      workspaceView === "review"
+                        ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
+                        : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    Review
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceView("diagram")}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition ${
+                      workspaceView === "diagram"
+                        ? "bg-white text-[#14213d] shadow-sm dark:text-slate-100"
+                        : "text-slate-600 hover:text-[#14213d] dark:hover:text-slate-100"
+                    }`}
+                  >
+                    <GitBranch className="h-3.5 w-3.5" />
+                    Project flow ({analysis.dev_flow?.nodes?.length || 0})
+                  </button>
+                </div>
+
+
+                <button
+                  type="button"
+                  onClick={() => setShowDevPlanModal(true)}
+                  title="Download the project document (Word or PDF)"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3 text-xs font-semibold text-white hover:bg-[#0a5f5e]"
+                >
+                  <FileDown className="h-3.5 w-3.5" /> Export
+                </button>
+              </div>
+              {headerUtilities}
+            </div>
+          )}
         </div>
       </header>
 
