@@ -21,6 +21,31 @@ export class ApiError extends Error {
   }
 }
 
+const TECHNICAL = /(gemini|traceback|unavailable|resource_exhausted|\{['"]error|internal server error|sqlalchemy|psycopg|exception|stack trace)/i;
+
+/** Turns any server or network failure into one plain sentence a non-technical person can act on. */
+export function friendlyMessage(status: number, raw?: string | null): string {
+  const text = (raw ?? "").trim();
+  if (text && !TECHNICAL.test(text) && !/^Request failed/i.test(text)) return text;
+  if (status === 0) {
+    return "We can't reach the server right now. Check your internet connection and try again. If the site was idle, it can take up to a minute to wake up.";
+  }
+  if (status === 408) return "This is taking longer than expected. Please try again.";
+  if (status === 413) return "That file or text is too large. Please use something shorter.";
+  if (status === 429) return "That was a bit too fast. Please wait a moment and try again.";
+  if (status === 401) return "Please sign in again to continue.";
+  if (status === 403) return "You don't have access to this.";
+  if (status === 404) return "We couldn't find that. It may have been removed.";
+  if (status === 400 || status === 422) {
+    return "Some of the information looks incomplete. Please check it and try again.";
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return "The service is busy or waking up. Please wait a few seconds and try again.";
+  }
+  if (status >= 500) return "Something went wrong on our side. Please try again in a moment.";
+  return "Something went wrong. Please try again.";
+}
+
 export async function requestJson<T>(
   path: string,
   init: RequestInit = {},
@@ -54,15 +79,15 @@ export async function requestJson<T>(
         clearToken(); // expired session: continue as a guest
         window.location.reload();
       }
-      throw new ApiError(detail, res.status);
+      throw new ApiError(friendlyMessage(res.status, detail), res.status);
     }
     return (await res.json()) as T;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
-      throw new ApiError(
-        "Request timed out while waiting for analysis. Please retry.",
-        408
-      );
+      throw new ApiError(friendlyMessage(408), 408);
+    }
+    if (err instanceof TypeError) {
+      throw new ApiError(friendlyMessage(0), 0); // network failure or blocked request
     }
     throw err;
   } finally {
@@ -235,15 +260,18 @@ async function _postBlob(
       } catch {
         // ignore
       }
-      throw new ApiError(msg, res.status);
+      throw new ApiError(friendlyMessage(res.status, msg), res.status);
     }
     return res.blob();
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new ApiError(
-        `Timed out while generating ${label}. Please try again.`,
+        `Generating ${label} took too long. Please try again.`,
         408
       );
+    }
+    if (err instanceof TypeError) {
+      throw new ApiError(friendlyMessage(0), 0);
     }
     throw err;
   } finally {

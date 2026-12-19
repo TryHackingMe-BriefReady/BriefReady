@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchClientView, submitClientAnswers, type ClientView } from "../shareApi";
 
 const CARD = "rounded-xl border border-slate-200 bg-white p-5";
@@ -26,11 +26,28 @@ export function ClientPortal({ token }: { token: string }) {
   const [extra, setExtra] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (!sending) {
+      setSlow(false);
+      return;
+    }
+    const t = window.setTimeout(() => setSlow(true), 6000);
+    return () => window.clearTimeout(t);
+  }, [sending]);
+
+  // Bring a failed send into view: the button is at the bottom of a long page
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error]);
 
   useEffect(() => {
     fetchClientView(token)
       .then(setView)
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setLoadError(e.message));
   }, [token]);
 
   const submit = async () => {
@@ -42,7 +59,7 @@ export function ClientPortal({ token }: { token: string }) {
         .map(([question_id, answer]) => ({ question_id, answer }));
       setView(await submitClientAnswers(token, filled, extra));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send. Please try again.");
+      setError(e instanceof Error ? e.message : "We could not send your answers. Please try again.");
     } finally {
       setSending(false);
     }
@@ -51,12 +68,14 @@ export function ClientPortal({ token }: { token: string }) {
   return (
     <main className="min-h-screen bg-[#f4f3ee] px-4 py-8 text-[#14213d]">
       <div className="mx-auto max-w-2xl space-y-4">
-        {error && (
+        {loadError && (
           <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-            {error}
+            {loadError}
           </p>
         )}
-        {!view && !error && <p className="text-sm">Loading your project brief…</p>}
+        {!view && !loadError && (
+          <p className="text-sm">Loading your project brief… the first load can take up to a minute.</p>
+        )}
         {view && (
           <>
             <header>
@@ -98,14 +117,28 @@ export function ClientPortal({ token }: { token: string }) {
                     className={FIELD}
                   />
                 </label>
+                {error && (
+                  <p
+                    ref={errorRef}
+                    role="alert"
+                    className="mt-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+                  >
+                    {error} Your answers are still here, so you can press the button again.
+                  </p>
+                )}
                 <button
                   type="button"
                   disabled={sending}
                   onClick={() => void submit()}
                   className="mt-4 rounded-xl bg-[#0e7c7b] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0a5f5e] disabled:opacity-50"
                 >
-                  {sending ? "Sending…" : "Submit answers and confirm scope"}
+                  {sending ? "Sending…" : error ? "Try sending again" : "Submit answers and confirm scope"}
                 </button>
+                {sending && slow && (
+                  <p role="status" className="mt-2 text-xs text-slate-600">
+                    Still sending. This can take up to a minute if the server was asleep. Please keep this page open.
+                  </p>
+                )}
               </section>
             )}
           </>

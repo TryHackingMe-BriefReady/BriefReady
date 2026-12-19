@@ -8,6 +8,7 @@ import {
   FileText,
   GitBranch,
   History,
+  Home,
   Loader2,
   Lock,
   Moon,
@@ -27,6 +28,7 @@ import {
   getAnalysis,
   getProgress,
   patchAnalysis,
+  friendlyMessage,
   warmUpServer,
 } from "./api";
 import { AuditTab } from "./components/AuditTab";
@@ -340,7 +342,9 @@ export function App({ authError }: { authError?: string | null }) {
         }
         if (prog.pipeline_status === "failed") {
           throw new Error(
-            prog.error_message || "Analysis pipeline failed. Please retry."
+            prog.error_message
+              ? friendlyMessage(500, prog.error_message)
+              : "The analysis could not be finished. Please try again."
           );
         }
       }
@@ -691,6 +695,15 @@ export function App({ authError }: { authError?: string | null }) {
 
   const headerUtilities = (
             <div className="ml-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowWelcome(true)}
+                aria-label="Home page"
+                title="Back to the home page"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              >
+                <Home className="h-4 w-4" aria-hidden="true" />
+              </button>
               <AuthMenu initialError={authError} />
               <button
                 type="button"
@@ -1319,6 +1332,7 @@ export function App({ authError }: { authError?: string | null }) {
                       analysisId={analysis.id}
                       onRefresh={async () => setAnalysis(await getAnalysis(analysis.id))}
                       onNotify={showToast}
+                      onOpenReplies={() => setActiveTab("replies")}
                     />
                   </div>
                 )}

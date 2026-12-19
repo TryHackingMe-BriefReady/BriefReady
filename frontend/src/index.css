@@ -354,3 +354,11 @@ html.dark [class*="dark:bg-[#020617]"] { background-color: var(--d-page); }
 .swap-in {
   animation: swap-in 0.25s ease-out both;
 }
+
+/* Highlighted message preview in the Questions tab (dark mode) */
+html.dark .preview-panel {
+  background-color: #0c0e12;
+  border: 1px solid var(--d-line-2);
+  box-shadow: 0 0 0 3px rgba(108, 196, 189, 0.14);
+}
+html.dark .preview-panel pre { color: var(--d-text); }

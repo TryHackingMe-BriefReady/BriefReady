@@ -8,13 +8,15 @@ interface Props {
   selectedCount: number;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string) => void;
+  /** Jumps to the Replies tab. */
+  onOpenReplies?: () => void;
 }
 
 const BTN =
   "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** "Let the client answer online": lives inside the Questions tab, in the client view only. */
-export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify }: Props) {
+export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify, onOpenReplies }: Props) {
   const [share, setShare] = useState<ShareStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +32,25 @@ export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify }: P
       current = false;
     };
   }, [analysisId]);
+
+  // While a link is waiting for an answer, check quietly every 15 seconds so the reply shows up by itself.
+  useEffect(() => {
+    if (!share || share.submitted_at) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const fresh = await getShare(analysisId);
+        if (fresh?.submitted_at) {
+          setShare(fresh);
+          await onRefresh();
+          onNotify("The client's answers are in. Open the Replies tab to see them.");
+        }
+      } catch {
+        // keep trying quietly
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share, analysisId]);
 
   const url = share ? `${window.location.origin}/share/${share.token}` : "";
   const nothingTicked = selectedCount === 0;
@@ -98,7 +119,7 @@ export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify }: P
                   await onRefresh();
                   onNotify(
                     fresh?.submitted_at
-                      ? "The client’s answers are in. See the Replies tab."
+                      ? "The client's answers are in. Open the Replies tab to see them."
                       : "No answers yet."
                   );
                 })
@@ -127,11 +148,26 @@ export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify }: P
       {nothingTicked && !share && (
         <p className="mt-2 text-xs text-slate-600">Tick at least one question below to create a link.</p>
       )}
-      {share && (
+      {share && share.submitted_at && (
+        <div
+          role="status"
+          className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          <span>The client has sent their answers.</span>
+          {onOpenReplies && (
+            <button
+              type="button"
+              onClick={onOpenReplies}
+              className="ml-auto rounded-md bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800"
+            >
+              View replies
+            </button>
+          )}
+        </div>
+      )}
+      {share && !share.submitted_at && (
         <p className="mt-2 text-xs text-slate-600">
-          {share.submitted_at
-            ? "The client has sent their answers. Open the Replies tab to see them."
-            : "One link, one submission. Turn it off any time."}
+          One link, one submission. This page checks for the answer by itself every few seconds.
         </p>
       )}
       {error && (

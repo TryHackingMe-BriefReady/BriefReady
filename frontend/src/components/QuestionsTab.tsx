@@ -11,6 +11,7 @@ interface QuestionsTabProps {
   analysisId?: string;
   onRefresh?: () => Promise<void>;
   onNotify?: (message: string) => void;
+  onOpenReplies?: () => void;
 }
 
 /** Email button with a provider choice, so it works for Gmail users too (mailto: only opens a desktop mail app). */
@@ -114,6 +115,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
   analysisId,
   onRefresh = async () => {},
   onNotify = () => {},
+  onOpenReplies,
 }) => {
   const [audience, setAudience] = useState<"client" | "team">("client");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -199,7 +201,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
         </div>
 
         {/* The preview sits right under the choice, so a change is seen the moment it is made */}
-        <div className="mt-3 overflow-hidden rounded-xl bg-[#14213d] dark:bg-slate-900">
+        <div className="preview-panel mt-3 overflow-hidden rounded-xl bg-[#14213d] dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
               Preview · what you will copy
@@ -258,6 +260,7 @@ export const QuestionsTab: React.FC<QuestionsTabProps> = ({
               selectedCount={selectedCount}
               onRefresh={onRefresh}
               onNotify={onNotify}
+              onOpenReplies={onOpenReplies}
             />
           </div>
         )}
