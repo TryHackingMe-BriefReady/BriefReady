@@ -136,7 +136,7 @@ export function ClientPortal({ token }: { token: string }) {
                 </button>
                 {sending && slow && (
                   <p role="status" className="mt-2 text-xs text-slate-600">
-                    Still sending. This can take up to a minute if the server was asleep. Please keep this page open.
+                    Still saving your response. This can take a moment if the server is waking up. Please keep this page open.
                   </p>
                 )}
               </section>

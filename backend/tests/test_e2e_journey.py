@@ -109,8 +109,15 @@ def test_guest_journey_from_paste_to_handoff(api_client):
     assert sent.status_code == 200 and sent.json()["submitted"] is True
     assert c.post(f"/api/share/{share['token']}", json={"answers": [], "extra": ""}).status_code == 409
 
-    # 8. The developer sees the client's confirmation
-    after_client = c.get(f"/api/analyses/{aid}", headers=GUEST).json()
+    # 8. The developer sees the stored pending reply, then clicks Analyse
+    waiting = c.get(f"/api/analyses/{aid}", headers=GUEST).json()
+    assert len(waiting["pending_replies"]) == 1
+    assert len(waiting["replies"]) == 1  # manual reply from step 6 only
+    sub_id = waiting["pending_replies"][0]["id"]
+    analysed = c.post(f"/api/analyses/{aid}/share-replies/{sub_id}/analyse", headers=GUEST)
+    assert analysed.status_code == 200
+    after_client = analysed.json()
+    assert after_client["pending_replies"] == []
     assert any(f.get("client_confirmed") for f in after_client["findings"])
     assert len(after_client["replies"]) == 2
 

@@ -42,7 +42,11 @@ export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify, onO
         if (fresh?.submitted_at) {
           setShare(fresh);
           await onRefresh();
-          onNotify("The client's answers are in. Open the Replies tab to see them.");
+          onNotify(
+            fresh.pending_count
+              ? "The client's answers are in. Open Replies to read and analyse them."
+              : "The client's answers are in. Open the Replies tab to see them."
+          );
         }
       } catch {
         // keep trying quietly
@@ -119,7 +123,9 @@ export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify, onO
                   await onRefresh();
                   onNotify(
                     fresh?.submitted_at
-                      ? "The client's answers are in. Open the Replies tab to see them."
+                      ? fresh.pending_count
+                        ? "The client's answers are in. Open Replies to read and analyse them."
+                        : "The client's answers are in. Open the Replies tab to see them."
                       : "No answers yet."
                   );
                 })
@@ -154,6 +160,11 @@ export function SharePanel({ analysisId, selectedCount, onRefresh, onNotify, onO
           className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
         >
           <span>The client has sent their answers.</span>
+          {(share.pending_count ?? 0) > 0 && (
+            <span className="rounded-full bg-[#fef3d2] px-2 py-0.5 text-[11px] font-medium text-[#7c5206] dark:bg-amber-950/60 dark:text-amber-200">
+              {share.pending_count} waiting to analyse
+            </span>
+          )}
           {onOpenReplies && (
             <button
               type="button"

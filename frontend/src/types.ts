@@ -225,6 +225,7 @@ export interface AnalysisResponse {
   notices?: string[];
   source?: "llm" | "cache";
   replies?: ReplyRecord[];
+  pending_replies?: PendingShareReply[];
   current_version?: number;
   created_at: string;
   updated_at: string;
@@ -291,6 +292,21 @@ export interface ScopeDiffSummary {
   open_questions_after: number;
   readiness_before: ReadinessSnapshot;
   readiness_after: ReadinessSnapshot;
+}
+
+export interface PendingReplyAnswer {
+  question_id: string;
+  question: string;
+  answer: string;
+}
+
+export interface PendingShareReply {
+  id: string;
+  share_token: string;
+  answers: PendingReplyAnswer[];
+  extra: string;
+  reply_text: string;
+  created_at: string;
 }
 
 export interface ReplyRecord {

@@ -115,3 +115,28 @@ class PipelineCacheORM(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
+
+
+class ShareSubmissionORM(Base):
+    """Raw client answers submitted via a share link, awaiting engineer analysis."""
+
+    __tablename__ = "analysis_share_submissions"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid4())
+    )
+    analysis_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    share_token: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    reply_text: Mapped[str] = mapped_column(Text, nullable=False)
+    answers: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    direct_answers: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    extra: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # "pending" | "analysing" | "analysed"
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    reply_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    analysed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

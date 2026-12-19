@@ -11,12 +11,12 @@ from sqlalchemy import DateTime, String, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.api.owner import require_owner
-from app.api.routes import apply_reply
+from app.api.routes import _orm_to_response, apply_reply
 from app.config import get_settings
 from app.core.guards import check_daily_reply_capacity, check_rate_limit, client_ip
 from app.database import Base, get_db
-from app.models import AnalysisORM, ReplyORM
-from app.schemas import MAX_REPLIES_PER_ANALYSIS, MAX_REPLY_CHARS
+from app.models import AnalysisORM, ReplyORM, ShareSubmissionORM
+from app.schemas import AnalysisResponse, MAX_REPLIES_PER_ANALYSIS, MAX_REPLY_CHARS
 
 router = APIRouter(prefix="/api", tags=["share"], dependencies=[Depends(require_owner)])
 
@@ -46,6 +46,7 @@ class ShareORM(Base):
 class ShareStatus(BaseModel):
     token: str
     submitted_at: datetime | None
+    pending_count: int = 0
 
 
 class ClientQuestion(BaseModel):
@@ -90,17 +91,31 @@ def _latest(db: Session, analysis_id: str) -> ShareORM | None:
     )
 
 
-def _status(share: ShareORM) -> ShareStatus:
+def _pending_count(db: Session, analysis_id: str) -> int:
+    return (
+        db.query(ShareSubmissionORM)
+        .filter(
+            ShareSubmissionORM.analysis_id == analysis_id,
+            ShareSubmissionORM.status.in_(("pending", "analysing")),
+        )
+        .count()
+    )
+
+
+def _status(share: ShareORM, pending_count: int = 0) -> ShareStatus:
     return ShareStatus(
         token=share.token,
         submitted_at=share.submitted_at if _is_submitted(share) else None,
+        pending_count=pending_count,
     )
 
 
 @router.get("/analyses/{analysis_id}/share", response_model=ShareStatus | None)
 def get_share(analysis_id: str, db: Session = Depends(get_db)):
     share = _latest(db, analysis_id)
-    return _status(share) if share else None
+    if not share:
+        return None
+    return _status(share, pending_count=_pending_count(db, analysis_id))
 
 
 @router.post("/analyses/{analysis_id}/share", response_model=ShareStatus)
@@ -115,7 +130,7 @@ def create_share(analysis_id: str, db: Session = Depends(get_db)):
         share = ShareORM(token=secrets.token_urlsafe(32), analysis_id=analysis_id)
         db.add(share)
         db.commit()
-    return _status(share)
+    return _status(share, pending_count=_pending_count(db, analysis_id))
 
 
 @router.delete("/analyses/{analysis_id}/share")
@@ -179,7 +194,10 @@ def submit_share(
     token: str, payload: Submission, request: Request, db: Session = Depends(get_db)
 ):
     share, row = _open_share(db, token)
-    asked = {q["id"] for q in (row.questions or []) if q.get("included")}
+    question_map = {
+        q["id"]: q["question"] for q in (row.questions or []) if q.get("included")
+    }
+    asked = set(question_map)
     answers = {
         a.question_id: a.answer.strip() for a in payload.answers if a.answer.strip()
     }
@@ -196,17 +214,15 @@ def submit_share(
             detail=f"Please keep your answers under {MAX_REPLY_CHARS} characters in total.",
         )
     replies = db.query(ReplyORM).filter(ReplyORM.analysis_id == row.id).count()
-    if text:
-        if replies >= MAX_REPLIES_PER_ANALYSIS:
-            raise HTTPException(
-                status_code=409,
-                detail="No more replies can be added. Please contact your developer.",
-            )
-        settings = get_settings()
-        check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
-        check_daily_reply_capacity(db, settings.max_daily_analyses)
+    settings = get_settings()
+    check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
+    if text and replies >= MAX_REPLIES_PER_ANALYSIS:
+        raise HTTPException(
+            status_code=409,
+            detail="No more replies can be added. Please contact your developer.",
+        )
 
-    # Claim the link before the slow AI step so a double click cannot apply twice.
+    # Claim the link before saving so a double click cannot store twice.
     claimed = db.execute(
         update(ShareORM)
         .where(ShareORM.token == token, ShareORM.submitted_at.is_(None))
@@ -217,8 +233,30 @@ def submit_share(
         raise HTTPException(status_code=409, detail="These answers were already sent.")
     try:
         if text:
-            apply_reply(db, row, text, 2 + replies, direct_answers=answers)
-        _mark_client_confirmed(row)
+            # Store raw client answers immediately; the engineer chooses when to analyse.
+            answer_snapshot = [
+                {
+                    "question_id": a.question_id,
+                    "question": question_map[a.question_id],
+                    "answer": a.answer.strip(),
+                }
+                for a in payload.answers
+                if a.answer.strip()
+            ]
+            db.add(
+                ShareSubmissionORM(
+                    analysis_id=row.id,
+                    share_token=token,
+                    reply_text=text,
+                    answers=answer_snapshot,
+                    direct_answers=answers,
+                    extra=extra,
+                    status="pending",
+                )
+            )
+        else:
+            # Confirm-only submission (no typed text) marks confirmed scope immediately.
+            _mark_client_confirmed(row)
         db.execute(
             update(ShareORM)
             .where(ShareORM.token == token)
@@ -237,6 +275,125 @@ def submit_share(
         ) from exc
     db.refresh(share)
     return _client_view(share, row)
+
+
+@router.post(
+    "/analyses/{analysis_id}/share-replies/{submission_id}/analyse",
+    response_model=AnalysisResponse,
+)
+def analyse_share_reply(
+    analysis_id: str,
+    submission_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> AnalysisResponse:
+    """Analyse a previously stored link-based client reply on engineer demand."""
+    row = db.get(AnalysisORM, analysis_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    if row.pipeline_status != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail="Wait for the analysis to finish before analysing a client reply.",
+        )
+    sub = db.get(ShareSubmissionORM, submission_id)
+    if sub is None or sub.analysis_id != analysis_id:
+        raise HTTPException(status_code=404, detail="Client reply not found.")
+    if sub.status == "analysed":
+        raise HTTPException(status_code=409, detail="This reply has already been analysed.")
+    if sub.status == "analysing":
+        # An earlier attempt may have been cut off (for example by a server restart).
+        # If its reply was saved, only the bookkeeping was lost: finish it. Otherwise retry.
+        saved = (
+            db.query(ReplyORM)
+            .filter(ReplyORM.analysis_id == analysis_id, ReplyORM.reply_text == sub.reply_text)
+            .first()
+        )
+        if saved is not None:
+            _mark_client_confirmed(row)
+            db.execute(
+                update(ShareSubmissionORM)
+                .where(ShareSubmissionORM.id == submission_id)
+                .values(
+                    status="analysed",
+                    reply_version=saved.version,
+                    analysed_at=datetime.now(timezone.utc),
+                )
+            )
+            db.commit()
+            db.refresh(row)
+            return _orm_to_response(row)
+
+    existing_replies = db.query(ReplyORM).filter(ReplyORM.analysis_id == analysis_id).count()
+    if existing_replies >= MAX_REPLIES_PER_ANALYSIS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"This brief already has {MAX_REPLIES_PER_ANALYSIS} client replies. "
+                "Start a new analysis for further changes."
+            ),
+        )
+
+    settings = get_settings()
+    check_rate_limit(client_ip(request), settings.rate_limit_per_10min)
+    check_daily_reply_capacity(db, settings.max_daily_analyses)
+
+    claimed = db.execute(
+        update(ShareSubmissionORM)
+        .where(
+            ShareSubmissionORM.id == submission_id,
+            ShareSubmissionORM.status.in_(("pending", "analysing")),
+        )
+        .values(status="analysing")
+    ).rowcount
+    db.commit()
+    if not claimed:
+        raise HTTPException(status_code=409, detail="This reply is already being analysed.")
+
+    try:
+        version = 2 + existing_replies
+        apply_reply(
+            db,
+            row,
+            sub.reply_text,
+            version,
+            direct_answers=sub.direct_answers or None,
+        )
+        _mark_client_confirmed(row)
+        db.execute(
+            update(ShareSubmissionORM)
+            .where(ShareSubmissionORM.id == submission_id)
+            .values(
+                status="analysed",
+                reply_version=version,
+                analysed_at=datetime.now(timezone.utc),
+            )
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        db.execute(
+            update(ShareSubmissionORM)
+            .where(ShareSubmissionORM.id == submission_id)
+            .values(status="pending")
+        )
+        db.commit()
+        raise
+    except Exception as exc:
+        db.rollback()
+        db.execute(
+            update(ShareSubmissionORM)
+            .where(ShareSubmissionORM.id == submission_id)
+            .values(status="pending")
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Could not analyse this client reply right now. Please try again in a moment.",
+        ) from exc
+
+    db.refresh(row)
+    return _orm_to_response(row)
 
 
 def _mark_client_confirmed(row: AnalysisORM) -> None:

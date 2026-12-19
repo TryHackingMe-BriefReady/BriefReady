@@ -46,7 +46,7 @@ from app.core.priority_engine import assign_priorities
 from app.core.result_cache import delete_cached, get_cached_result, store_result
 from app.database import SessionLocal, get_db
 from app.core.reply_engine import readiness_snapshot
-from app.models import AnalysisORM, ReplyORM
+from app.models import AnalysisORM, ReplyORM, ShareSubmissionORM
 from app.pipeline.orchestrator import BriefReadyPipeline, PipelineResult
 from app.pipeline.reply_pipeline import ReplyPipeline, recompute_outputs
 from app.providers.base import LLMProviderError, LLMQuotaError, LLMTimeoutError
@@ -69,6 +69,8 @@ from app.schemas import (
     DiagramPdfExportRequest,
     Finding,
     HealthResponse,
+    PendingReplyAnswer,
+    PendingShareReply,
     ProgressResponse,
     QuestionItem,
     RecommendedItem,
@@ -167,6 +169,7 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
     )
     warnings = [VerificationWarning.model_validate(w) for w in (row.warnings or [])]
     replies = _load_reply_records(row)
+    pending_replies = _load_pending_replies(row)
 
     return AnalysisResponse(
         id=row.id,
@@ -200,6 +203,7 @@ def _orm_to_response(row: AnalysisORM) -> AnalysisResponse:
         quotes_verified_count=row.quotes_verified_count,
         quotes_total_count=row.quotes_total_count,
         replies=replies,
+        pending_replies=pending_replies,
         current_version=1 + len(replies),
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -233,6 +237,32 @@ def _load_reply_records(row: AnalysisORM) -> list[ReplyRecord]:
             )
         )
     return records
+
+
+def _load_pending_replies(row: AnalysisORM) -> list[PendingShareReply]:
+    session = object_session(row)
+    if session is None:
+        return []
+    rows = (
+        session.query(ShareSubmissionORM)
+        .filter(
+            ShareSubmissionORM.analysis_id == row.id,
+            ShareSubmissionORM.status.in_(("pending", "analysing")),
+        )
+        .order_by(ShareSubmissionORM.created_at.asc())
+        .all()
+    )
+    return [
+        PendingShareReply(
+            id=sub.id,
+            share_token=sub.share_token,
+            answers=[PendingReplyAnswer.model_validate(a) for a in (sub.answers or [])],
+            extra=sub.extra or "",
+            reply_text=sub.reply_text,
+            created_at=sub.created_at,
+        )
+        for sub in rows
+    ]
 
 
 def _fail_job(db: Session, analysis_id: str, stage: str, message: str) -> None:
@@ -881,6 +911,7 @@ def delete_analysis(analysis_id: str, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=404, detail="Analysis not found.")
     original_text = row.original_text
     db.query(ReplyORM).filter(ReplyORM.analysis_id == analysis_id).delete()
+    db.query(ShareSubmissionORM).filter(ShareSubmissionORM.analysis_id == analysis_id).delete()
     db.delete(row)
     db.commit()
     delete_cached(db, original_text)  # privacy: no derived copy survives deletion

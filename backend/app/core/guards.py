@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import AnalysisORM, ReplyORM
+from app.models import AnalysisORM, ReplyORM, ShareSubmissionORM
 
 _WINDOW_SECONDS = 600
 _hits: dict[str, deque[float]] = defaultdict(deque)
@@ -111,6 +111,7 @@ def purge_guest_analyses(db: Session, hours: int = 24) -> None:
     ).scalars().all()
     for row in rows:
         db.query(ReplyORM).filter(ReplyORM.analysis_id == row.id).delete()
+        db.query(ShareSubmissionORM).filter(ShareSubmissionORM.analysis_id == row.id).delete()
         db.delete(row)
     if rows:
         db.commit()

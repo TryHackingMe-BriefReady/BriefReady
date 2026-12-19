@@ -3,7 +3,10 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
+  Inbox,
   Loader2,
   Lock,
   MessageSquarePlus,
@@ -13,7 +16,7 @@ import {
 } from "lucide-react";
 import { SAMPLE_CLIENT_REPLY } from "../samples";
 import { EmptyState } from "./EmptyState";
-import type { AnalysisResponse, ReplyRecord } from "../types";
+import type { AnalysisResponse, PendingShareReply, ReplyRecord } from "../types";
 import {
   buildDiffChips,
   buildReplySegments,
@@ -34,6 +37,10 @@ interface RepliesTabProps {
   onSubmit: (text: string) => Promise<boolean>;
   onClearError: () => void;
   onCopied: (message: string) => void;
+  analysingPendingId?: string | null;
+  pendingError?: string | null;
+  onAnalysePending?: (submissionId: string) => Promise<void>;
+  onClearPendingError?: () => void;
 }
 
 const TONE_CLASS: Record<DiffTone, string> = {
@@ -443,6 +450,125 @@ const ReplyCard: React.FC<{
   );
 };
 
+const formatShortTime = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const summarizePendingReply = (item: PendingShareReply): string => {
+  const parts: string[] = [];
+  if (item.answers.length > 0) {
+    parts.push(`${item.answers.length} answer${item.answers.length === 1 ? "" : "s"}`);
+  }
+  if (item.extra.trim()) {
+    parts.push("extra note");
+  }
+  const time = formatShortTime(item.created_at);
+  if (time) parts.push(time);
+  return parts.join(" · ");
+};
+
+const PendingReplyCard: React.FC<{
+  item: PendingShareReply;
+  busy: boolean;
+  disabled: boolean;
+  onAnalyse?: (submissionId: string) => Promise<void>;
+}> = ({ item, busy, disabled, onAnalyse }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <article className="overflow-hidden rounded-xl border border-amber-300 bg-white shadow-sm dark:border-amber-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          className="group flex min-w-0 flex-1 items-start gap-2.5 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7c7b]"
+        >
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#fef3d2] text-[#7c5206] dark:bg-amber-950/60 dark:text-amber-200">
+            <Inbox className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-[#14213d] group-hover:text-[#0e7c7b] dark:text-slate-100 dark:group-hover:text-teal-300">
+                Reply from client link
+              </span>
+              <span className="rounded-full bg-[#fef3d2] px-2 py-0.5 text-[11px] font-medium text-[#7c5206] dark:bg-amber-950/60 dark:text-amber-200">
+                Waiting to analyse
+              </span>
+            </span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+              <span>{summarizePendingReply(item)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-0.5 font-medium text-[#0e7c7b] dark:text-teal-300">
+                {expanded ? "Hide reply" : "Click to read"}
+                {expanded ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </span>
+            </span>
+          </span>
+        </button>
+
+        {onAnalyse && (
+          <button
+            type="button"
+            disabled={busy || disabled}
+            onClick={() => void onAnalyse(item.id)}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#0e7c7b] px-3.5 text-xs font-semibold text-white hover:bg-[#0a5f5e] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {busy ? "Analysing…" : "Analyse"}
+          </button>
+        )}
+      </div>
+
+      {expanded && (
+        <div className="space-y-2.5 border-t border-amber-200/80 bg-[#f4f3ee]/60 p-4 dark:border-amber-900/60 dark:bg-slate-950/40">
+          {item.answers.map((ans) => (
+            <div
+              key={ans.question_id}
+              className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                {ans.question}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900 dark:text-slate-100">
+                {ans.answer}
+              </p>
+            </div>
+          ))}
+          {item.extra.trim() && (
+            <div className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Anything else added or corrected
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-900 dark:text-slate-100">
+                {item.extra}
+              </p>
+            </div>
+          )}
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+            Click <strong>Analyse</strong> to check these answers against the locked original request and update findings.
+          </p>
+        </div>
+      )}
+    </article>
+  );
+};
+
 export const RepliesTab: React.FC<RepliesTabProps> = ({
   analysis,
   submitting,
@@ -450,9 +576,14 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
   onSubmit,
   onClearError,
   onCopied,
+  analysingPendingId = null,
+  pendingError = null,
+  onAnalysePending,
+  onClearPendingError,
 }) => {
   const [text, setText] = useState("");
   const replies = analysis.replies ?? [];
+  const pendingReplies = analysis.pending_replies ?? [];
   const atLimit = replies.length >= MAX_REPLIES;
   const tooLong = text.length > MAX_REPLY_CHARS;
   const canSubmit = !submitting && !atLimit && !tooLong && text.trim().length > 0;
@@ -466,6 +597,48 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
 
   return (
     <div className="space-y-4">
+      {pendingReplies.length > 0 && (
+        <section
+          aria-label="Incoming replies from client link"
+          className="space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Received from client link ({pendingReplies.length})
+            </h3>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Click a reply to read it before analysing
+            </span>
+          </div>
+          {pendingError && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+            >
+              <span>{pendingError}</span>
+              {onClearPendingError && (
+                <button
+                  type="button"
+                  onClick={onClearPendingError}
+                  className="shrink-0 font-semibold underline"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
+          {pendingReplies.map((item) => (
+            <PendingReplyCard
+              key={item.id}
+              item={item}
+              busy={analysingPendingId === item.id}
+              disabled={atLimit || (analysingPendingId !== null && analysingPendingId !== item.id)}
+              onAnalyse={onAnalysePending}
+            />
+          ))}
+        </section>
+      )}
+
       <section
         aria-label="Version 1 baseline"
         className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900"
@@ -555,11 +728,13 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
       </section>
 
       {replies.length === 0 ? (
-        <EmptyState
-          icon={MessageSquareReply}
-          title="No replies yet"
-          hint="Send your questions, then paste the client’s answer above. You will see what it settles, what is new and what contradicts the original request."
-        />
+        pendingReplies.length === 0 ? (
+          <EmptyState
+            icon={MessageSquareReply}
+            title="No replies yet"
+            hint="Send your questions, then paste the client’s answer above. You will see what it settles, what is new and what contradicts the original request."
+          />
+        ) : null
       ) : (
         [...replies]
           .sort((a, b) => b.version - a.version)
