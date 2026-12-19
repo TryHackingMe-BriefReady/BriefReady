@@ -107,7 +107,7 @@ def test_questions_tab_lets_you_choose_who_it_is_for_and_shows_the_result_at_onc
     expect(preview).to_be_in_viewport()  # visible without scrolling
     expect(page.get_by_role("button", name=re.compile(r"Copy message \(\d+\)"))).to_be_visible()
     expect(page.get_by_role("link", name="WhatsApp")).to_be_visible()
-    expect(page.get_by_role("link", name="Email")).to_be_visible()
+    expect(page.get_by_role("button", name="Email")).to_be_visible()  # a menu: Gmail, Outlook, default mail app
     expect(page.get_by_role("button", name="Create client link")).to_be_visible()
 
     # For my team: the preview changes in place, and the client-only controls go away

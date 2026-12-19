@@ -66,7 +66,7 @@ def test_provider_retries_once_with_validation_error_and_succeeds() -> None:
 
 def test_provider_raises_after_second_invalid_response() -> None:
     provider = _FlakyProvider(["not json", "{bad json"])
-    with pytest.raises(LLMValidationError, match="after retry"):
+    with pytest.raises(LLMValidationError, match="could not be read"):
         provider.generate_json(
             system_prompt="sys",
             user_prompt="usr",

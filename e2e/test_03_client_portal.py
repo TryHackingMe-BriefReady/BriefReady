@@ -39,7 +39,7 @@ def test_client_answers_and_developer_sees_the_confirmation(make_page):
     expect(client.get_by_role("button", name="Submit answers and confirm scope")).to_have_count(0)
 
     dev.get_by_role("button", name="Check for answers").click()
-    expect(dev.get_by_role("status")).to_contain_text("The client’s answers are in")
+    expect(dev.get_by_text("The client has sent their answers.")).to_be_visible()  # CHANGED
     tab(dev, "audit")
     expect(dev.get_by_text("Client-confirmed").first).to_be_visible(timeout=15000)
     expect(dev.locator("#tab-replies")).to_contain_text("Replies (1)")
@@ -86,7 +86,7 @@ def test_a_new_link_can_be_made_after_an_answer(make_page):
     client.get_by_role("button", name="Submit answers and confirm scope").click()
     expect(client.get_by_text("Thank you.")).to_be_visible(timeout=30000)
     dev.get_by_role("button", name="Check for answers").click()
-    expect(dev.get_by_role("status")).to_contain_text("The client’s answers are in")
+    expect(dev.get_by_text("The client has sent their answers.")).to_be_visible()  # CHANGED
     dev.get_by_role("button", name="Create a new client link").click()
     expect(dev.get_by_label("Client link")).not_to_have_value(first)  # a fresh link replaces the used one
     expect(dev.get_by_label("Client link")).to_have_value(re.compile(r".*/share/.+"))
