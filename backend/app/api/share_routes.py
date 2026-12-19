@@ -96,7 +96,7 @@ def _pending_count(db: Session, analysis_id: str) -> int:
         db.query(ShareSubmissionORM)
         .filter(
             ShareSubmissionORM.analysis_id == analysis_id,
-            ShareSubmissionORM.status == "pending",
+            ShareSubmissionORM.status.in_(("pending", "analysing")),
         )
         .count()
     )
@@ -302,7 +302,27 @@ def analyse_share_reply(
     if sub.status == "analysed":
         raise HTTPException(status_code=409, detail="This reply has already been analysed.")
     if sub.status == "analysing":
-        raise HTTPException(status_code=409, detail="This reply is already being analysed.")
+        # An earlier attempt may have been cut off (for example by a server restart).
+        # If its reply was saved, only the bookkeeping was lost: finish it. Otherwise retry.
+        saved = (
+            db.query(ReplyORM)
+            .filter(ReplyORM.analysis_id == analysis_id, ReplyORM.reply_text == sub.reply_text)
+            .first()
+        )
+        if saved is not None:
+            _mark_client_confirmed(row)
+            db.execute(
+                update(ShareSubmissionORM)
+                .where(ShareSubmissionORM.id == submission_id)
+                .values(
+                    status="analysed",
+                    reply_version=saved.version,
+                    analysed_at=datetime.now(timezone.utc),
+                )
+            )
+            db.commit()
+            db.refresh(row)
+            return _orm_to_response(row)
 
     existing_replies = db.query(ReplyORM).filter(ReplyORM.analysis_id == analysis_id).count()
     if existing_replies >= MAX_REPLIES_PER_ANALYSIS:
@@ -322,7 +342,7 @@ def analyse_share_reply(
         update(ShareSubmissionORM)
         .where(
             ShareSubmissionORM.id == submission_id,
-            ShareSubmissionORM.status == "pending",
+            ShareSubmissionORM.status.in_(("pending", "analysing")),
         )
         .values(status="analysing")
     ).rowcount

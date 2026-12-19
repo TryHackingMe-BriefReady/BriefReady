@@ -112,3 +112,55 @@ def test_not_sure_keeps_the_question_open(api_client):
         f"/api/analyses/{a['id']}/share-replies/{sub_id}/analyse", headers=ME
     ).json()
     assert q["id"] in [x["id"] for x in after["questions"]]
+
+
+def test_a_reply_stuck_in_analysing_stays_visible_and_can_be_retried(api_client):
+    """If the server restarts mid-analysis the client's answers must not vanish."""
+    import app.database as db_mod
+    from app.models import ShareSubmissionORM
+
+    a, token = _setup(api_client)
+    q = api_client.get(f"/api/share/{token}").json()["questions"][0]
+    body = {"answers": [{"question_id": q["id"], "answer": "Our budget is $3000."}]}
+    assert api_client.post(f"/api/share/{token}", json=body).status_code == 200
+    sub_id = api_client.get(f"/api/analyses/{a['id']}", headers=ME).json()["pending_replies"][0]["id"]
+
+    with db_mod.SessionLocal() as db:  # simulate a crash after the claim
+        db.query(ShareSubmissionORM).filter(ShareSubmissionORM.id == sub_id).update(
+            {"status": "analysing"}
+        )
+        db.commit()
+
+    waiting = api_client.get(f"/api/analyses/{a['id']}", headers=ME).json()
+    assert [p["id"] for p in waiting["pending_replies"]] == [sub_id]  # still listed
+    assert api_client.get(f"/api/analyses/{a['id']}/share", headers=ME).json()["pending_count"] == 1
+
+    url = f"/api/analyses/{a['id']}/share-replies/{sub_id}/analyse"
+    retried = api_client.post(url, headers=ME)
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["pending_replies"] == []
+    assert len(retried.json()["replies"]) == 1
+    assert api_client.post(url, headers=ME).status_code == 409  # now properly analysed
+
+
+def test_a_cut_off_analysis_that_was_saved_is_not_run_twice(api_client):
+    import app.database as db_mod
+    from app.models import ShareSubmissionORM
+
+    a, token = _setup(api_client)
+    q = api_client.get(f"/api/share/{token}").json()["questions"][0]
+    body = {"answers": [{"question_id": q["id"], "answer": "Our budget is $3000."}]}
+    api_client.post(f"/api/share/{token}", json=body)
+    sub_id = api_client.get(f"/api/analyses/{a['id']}", headers=ME).json()["pending_replies"][0]["id"]
+    url = f"/api/analyses/{a['id']}/share-replies/{sub_id}/analyse"
+    assert api_client.post(url, headers=ME).status_code == 200
+
+    with db_mod.SessionLocal() as db:  # the reply was saved but the status update was lost
+        db.query(ShareSubmissionORM).filter(ShareSubmissionORM.id == sub_id).update(
+            {"status": "analysing"}
+        )
+        db.commit()
+    again = api_client.post(url, headers=ME)
+    assert again.status_code == 200
+    assert len(again.json()["replies"]) == 1  # no duplicate version
+    assert again.json()["pending_replies"] == []

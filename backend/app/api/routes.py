@@ -247,7 +247,7 @@ def _load_pending_replies(row: AnalysisORM) -> list[PendingShareReply]:
         session.query(ShareSubmissionORM)
         .filter(
             ShareSubmissionORM.analysis_id == row.id,
-            ShareSubmissionORM.status == "pending",
+            ShareSubmissionORM.status.in_(("pending", "analysing")),
         )
         .order_by(ShareSubmissionORM.created_at.asc())
         .all()
