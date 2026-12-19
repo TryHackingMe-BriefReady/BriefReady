@@ -72,4 +72,45 @@ describe("RepliesTab states", () => {
     const html = render({ current_version: 6, replies: five });
     expect(html).toContain("already has 5 replies");
   });
+
+  it("shows pending link-based replies with an Analyse button while keeping paste reply form", () => {
+    const html = renderToStaticMarkup(
+      <RepliesTab
+        analysis={
+          {
+            current_version: 1,
+            replies: [],
+            pending_replies: [
+              {
+                id: "sub-1",
+                share_token: "tok",
+                answers: [
+                  {
+                    question_id: "q1",
+                    question: "What is your budget?",
+                    answer: "Our budget is $3000.",
+                  },
+                ],
+                extra: "Also add a newsletter.",
+                reply_text: "Our budget is $3000.\n\nAlso add a newsletter.",
+                created_at: "2026-12-19T10:00:00Z",
+              },
+            ],
+          } as unknown as AnalysisResponse
+        }
+        submitting={false}
+        error={null}
+        onSubmit={noop}
+        onClearError={() => undefined}
+        onCopied={() => undefined}
+        onAnalysePending={async () => undefined}
+      />
+    );
+    expect(html).toContain("Received from client link (1)");
+    expect(html).toContain("Waiting to analyse");
+    expect(html).toContain("Click to read");
+    expect(html).toContain("Analyse");
+    expect(html).toContain("Analyse client reply");
+    expect(html).not.toContain("No replies yet");
+  });
 });

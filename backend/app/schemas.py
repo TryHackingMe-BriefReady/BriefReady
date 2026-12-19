@@ -479,6 +479,27 @@ class ClassificationSummary(BaseModel):
     category_overridden: bool = False
 
 
+class PendingReplyAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str
+    question: str
+    answer: str
+
+
+class PendingShareReply(BaseModel):
+    """A link-based client reply stored as-received until the engineer clicks Analyse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    share_token: str
+    answers: list[PendingReplyAnswer] = Field(default_factory=list)
+    extra: str = ""
+    reply_text: str
+    created_at: datetime
+
+
 class AnalysisResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -505,6 +526,7 @@ class AnalysisResponse(BaseModel):
     quotes_verified_count: int
     quotes_total_count: int
     replies: list[ReplyRecord] = Field(default_factory=list)
+    pending_replies: list[PendingShareReply] = Field(default_factory=list)
     current_version: int = 1
     created_at: datetime
     updated_at: datetime

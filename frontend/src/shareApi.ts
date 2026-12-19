@@ -1,8 +1,10 @@
 import { requestJson } from "./api";
+import type { AnalysisResponse } from "./types";
 
 export interface ShareStatus {
   token: string;
   submitted_at: string | null;
+  pending_count?: number;
 }
 
 export interface ClientView {
@@ -35,5 +37,12 @@ export const submitClientAnswers = (
   requestJson<ClientView>(
     `/api/share/${encodeURIComponent(token)}`,
     { method: "POST", body: JSON.stringify({ answers, extra }) },
+    30000
+  );
+
+export const analyseShareReply = (analysisId: string, submissionId: string) =>
+  requestJson<AnalysisResponse>(
+    `/api/analyses/${encodeURIComponent(analysisId)}/share-replies/${encodeURIComponent(submissionId)}/analyse`,
+    { method: "POST" },
     100000
   );

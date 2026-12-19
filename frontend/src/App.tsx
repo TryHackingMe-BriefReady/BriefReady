@@ -31,6 +31,7 @@ import {
   friendlyMessage,
   warmUpServer,
 } from "./api";
+import { analyseShareReply } from "./shareApi";
 import { AuditTab } from "./components/AuditTab";
 import { AuthMenu } from "./components/AuthMenu";
 import { WelcomePage } from "./components/WelcomePage";
@@ -121,8 +122,12 @@ export function App({ authError }: { authError?: string | null }) {
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [replySubmitting, setReplySubmitting] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [analysingPendingId, setAnalysingPendingId] = useState<string | null>(null);
+  const [pendingReplyError, setPendingReplyError] = useState<string | null>(null);
   useEffect(() => {
     setReplyError(null);
+    setPendingReplyError(null);
+    setAnalysingPendingId(null);
   }, [analysis?.id]);
   const [serverState, setServerState] = useState<
     "checking" | "waking" | "ready" | "down"
@@ -508,6 +513,26 @@ export function App({ authError }: { authError?: string | null }) {
       return false;
     } finally {
       setReplySubmitting(false);
+    }
+  };
+
+  /** Analyse a client reply that arrived through a share link. */
+  const handleAnalysePendingReply = async (submissionId: string) => {
+    if (!analysis) return;
+    setAnalysingPendingId(submissionId);
+    setPendingReplyError(null);
+    try {
+      const updated = await analyseShareReply(analysis.id, submissionId);
+      setAnalysis(updated);
+      showToast(`Client reply v${updated.current_version ?? 2} analysed`);
+    } catch (err) {
+      setPendingReplyError(
+        err instanceof Error
+          ? err.message
+          : "Could not analyse the client reply. Please try again."
+      );
+    } finally {
+      setAnalysingPendingId(null);
     }
   };
 
@@ -1259,13 +1284,24 @@ export function App({ authError }: { authError?: string | null }) {
                         setActiveTab(nextTab);
                         tabRefs.current[nextTab]?.focus();
                       }}
-                      className={`h-8 rounded-lg px-3 text-xs font-semibold transition ${
+                      className={`relative h-8 rounded-lg px-3 text-xs font-semibold transition ${
                         activeTab === t.id
                           ? "bg-[#14213d] text-white shadow-sm dark:bg-slate-900"
                           : "text-slate-600 hover:bg-white/60 hover:text-[#14213d] dark:text-slate-300 dark:hover:text-white"
                       }`}
+                      title={
+                        t.id === "replies" && (analysis.pending_replies?.length ?? 0) > 0
+                          ? `${analysis.pending_replies?.length} client repl${analysis.pending_replies?.length === 1 ? "y" : "ies"} waiting to analyse`
+                          : undefined
+                      }
                     >
                       {t.label}
+                      {t.id === "replies" && (analysis.pending_replies?.length ?? 0) > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900"
+                        />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1356,6 +1392,10 @@ export function App({ authError }: { authError?: string | null }) {
                       onSubmit={handleAddReply}
                       onClearError={() => setReplyError(null)}
                       onCopied={showToast}
+                      analysingPendingId={analysingPendingId}
+                      pendingError={pendingReplyError}
+                      onAnalysePending={handleAnalysePendingReply}
+                      onClearPendingError={() => setPendingReplyError(null)}
                     />
                   </div>
                 )}
