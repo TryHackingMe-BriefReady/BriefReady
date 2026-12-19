@@ -41,6 +41,9 @@ interface RepliesTabProps {
   pendingError?: string | null;
   onAnalysePending?: (submissionId: string) => Promise<void>;
   onClearPendingError?: () => void;
+  /** Ids of client-link replies already opened; anything else counts as new. */
+  readReplyIds?: Set<string>;
+  onReadPending?: (submissionId: string) => void;
 }
 
 const TONE_CLASS: Record<DiffTone, string> = {
@@ -479,7 +482,9 @@ const PendingReplyCard: React.FC<{
   busy: boolean;
   disabled: boolean;
   onAnalyse?: (submissionId: string) => Promise<void>;
-}> = ({ item, busy, disabled, onAnalyse }) => {
+  unread?: boolean;
+  onRead?: (submissionId: string) => void;
+}> = ({ item, busy, disabled, onAnalyse, unread = false, onRead }) => {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -488,7 +493,10 @@ const PendingReplyCard: React.FC<{
         <button
           type="button"
           aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => {
+            if (!expanded) onRead?.(item.id);
+            setExpanded((v) => !v);
+          }}
           className="group flex min-w-0 flex-1 items-start gap-2.5 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7c7b]"
         >
           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#fef3d2] text-[#7c5206] dark:bg-amber-950/60 dark:text-amber-200">
@@ -499,6 +507,11 @@ const PendingReplyCard: React.FC<{
               <span className="text-sm font-semibold text-[#14213d] group-hover:text-[#0e7c7b] dark:text-slate-100 dark:group-hover:text-teal-300">
                 Reply from client link
               </span>
+              {unread && (
+                <span className="rounded-full bg-[#d9efed] px-2 py-0.5 text-[11px] font-semibold text-[#0a5f5e] dark:bg-teal-950/60 dark:text-teal-200">
+                  New
+                </span>
+              )}
               <span className="rounded-full bg-[#fef3d2] px-2 py-0.5 text-[11px] font-medium text-[#7c5206] dark:bg-amber-950/60 dark:text-amber-200">
                 Waiting to analyse
               </span>
@@ -580,10 +593,14 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
   pendingError = null,
   onAnalysePending,
   onClearPendingError,
+  readReplyIds,
+  onReadPending,
 }) => {
   const [text, setText] = useState("");
   const replies = analysis.replies ?? [];
   const pendingReplies = analysis.pending_replies ?? [];
+  const isUnread = (id: string) => !!readReplyIds && !readReplyIds.has(id);
+  const unreadPending = pendingReplies.filter((p) => isUnread(p.id)).length;
   const atLimit = replies.length >= MAX_REPLIES;
   const tooLong = text.length > MAX_REPLY_CHARS;
   const canSubmit = !submitting && !atLimit && !tooLong && text.trim().length > 0;
@@ -605,6 +622,11 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Received from client link ({pendingReplies.length})
+              {unreadPending > 0 && (
+                <span className="ml-1.5 text-[#0a5f5e] dark:text-teal-300">
+                  {"\u00b7"} {unreadPending} new
+                </span>
+              )}
             </h3>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
               Click a reply to read it before analysing
@@ -631,6 +653,8 @@ export const RepliesTab: React.FC<RepliesTabProps> = ({
             <PendingReplyCard
               key={item.id}
               item={item}
+              unread={isUnread(item.id)}
+              onRead={onReadPending}
               busy={analysingPendingId === item.id}
               disabled={atLimit || (analysingPendingId !== null && analysingPendingId !== item.id)}
               onAnalyse={onAnalysePending}

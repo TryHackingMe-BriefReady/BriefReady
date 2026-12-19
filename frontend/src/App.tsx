@@ -31,7 +31,8 @@ import {
   friendlyMessage,
   warmUpServer,
 } from "./api";
-import { analyseShareReply } from "./shareApi";
+import { analyseShareReply, getShare } from "./shareApi";
+import { loadReadReplyIds, saveReadReplyIds, unreadCount } from "./utils/unreadReplies";
 import { AuditTab } from "./components/AuditTab";
 import { AuthMenu } from "./components/AuthMenu";
 import { WelcomePage } from "./components/WelcomePage";
@@ -129,6 +130,51 @@ export function App({ authError }: { authError?: string | null }) {
     setPendingReplyError(null);
     setAnalysingPendingId(null);
   }, [analysis?.id]);
+
+  // Client-link replies the engineer has opened (drives the "new" badge on the Replies tab).
+  const [readReplyIds, setReadReplyIds] = useState<Set<string>>(() => loadReadReplyIds());
+  const markReplyRead = (id: string) => {
+    setReadReplyIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      saveReadReplyIds(next);
+      return next;
+    });
+  };
+  const unreadReplies = unreadCount(analysis?.pending_replies, readReplyIds);
+
+  // Notice a client's answers within seconds, whichever tab is open (not only the Questions tab).
+  const pendingCountRef = useRef(0);
+  pendingCountRef.current = analysis?.pending_replies?.length ?? 0;
+  useEffect(() => {
+    const id = analysis?.id;
+    if (!id || analysis?.pipeline_status !== "completed") return;
+    let stopped = false;
+    const check = async () => {
+      if (stopped || document.hidden) return;
+      try {
+        const status = await getShare(id);
+        if (stopped || !status) return;
+        if ((status.pending_count ?? 0) !== pendingCountRef.current) {
+          const fresh = await getAnalysis(id);
+          if (!stopped) setAnalysis((prev) => (prev && prev.id === id ? fresh : prev));
+        }
+      } catch {
+        /* a failed check is harmless: the next one tries again */
+      }
+    };
+    const timer = window.setInterval(() => void check(), 12000);
+    const onVisible = () => {
+      if (!document.hidden) void check();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [analysis?.id, analysis?.pipeline_status]);
   const [serverState, setServerState] = useState<
     "checking" | "waking" | "ready" | "down"
   >("checking");
@@ -1290,17 +1336,22 @@ export function App({ authError }: { authError?: string | null }) {
                           : "text-slate-600 hover:bg-white/60 hover:text-[#14213d] dark:text-slate-300 dark:hover:text-white"
                       }`}
                       title={
-                        t.id === "replies" && (analysis.pending_replies?.length ?? 0) > 0
-                          ? `${analysis.pending_replies?.length} client repl${analysis.pending_replies?.length === 1 ? "y" : "ies"} waiting to analyse`
+                        t.id === "replies" && unreadReplies > 0
+                          ? `${unreadReplies} new client repl${unreadReplies === 1 ? "y" : "ies"} - open one to read it`
                           : undefined
                       }
                     >
                       {t.label}
-                      {t.id === "replies" && (analysis.pending_replies?.length ?? 0) > 0 && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900"
-                        />
+                      {t.id === "replies" && unreadReplies > 0 && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="absolute -right-1 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-none text-[#14213d] ring-2 ring-[#e9e7df] dark:ring-slate-800"
+                          >
+                            {unreadReplies > 9 ? "9+" : unreadReplies}
+                          </span>
+                          <span className="sr-only">, {unreadReplies} new</span>
+                        </>
                       )}
                     </button>
                   ))}
@@ -1396,6 +1447,8 @@ export function App({ authError }: { authError?: string | null }) {
                       pendingError={pendingReplyError}
                       onAnalysePending={handleAnalysePendingReply}
                       onClearPendingError={() => setPendingReplyError(null)}
+                      readReplyIds={readReplyIds}
+                      onReadPending={markReplyRead}
                     />
                   </div>
                 )}
